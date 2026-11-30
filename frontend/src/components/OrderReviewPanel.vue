@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import CommentImage from '@/components/CommentImage.vue'
+import ImageAttachments from '@/components/ImageAttachments.vue'
 import PrivateImage from '@/components/PrivateImage.vue'
 import ReportDialog from '@/components/ReportDialog.vue'
 import { createOrderReview, getOrderReview, reportReview, uploadReviewImage } from '@/api/review'
@@ -24,6 +26,7 @@ const uploading = ref(false)
 const submitting = ref(false)
 const unknown = ref(false)
 const error = ref('')
+const uploadError = ref('')
 const notice = ref('')
 const reporting = ref(false)
 const canReport = computed(() => !!review.value?.canReport && !auth.session?.roles.includes('ADMIN'))
@@ -45,6 +48,7 @@ function clearDraft() {
   rating.value = 5
   content.value = ''
   images.value = []
+  uploadError.value = ''
 }
 
 /** 评价结果未知时只查询本订单的已有记录；核验后才允许重新提交。 */
@@ -77,26 +81,26 @@ async function load() {
 }
 
 /** 每张评价图片由当前买家上传，切换订单和会话后丢弃迟到结果。 */
-async function upload(event: Event) {
-  const input = event.target as HTMLInputElement
-  const files = Array.from(input.files || [])
-  input.value = ''
+async function upload(files: File[]) {
   if (!files.length || !showForm.value || locked.value) return
   if (files.length + images.value.length > 3) {
-    error.value = '评价最多添加 3 张图片。'
+    uploadError.value = '评价最多添加 3 张图片。'
     return
   }
   const scope = scopeRevision
   uploading.value = true
-  error.value = ''
+  uploadError.value = ''
   try {
     for (const file of files) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+        throw new Error('请选择不超过 5 MiB 的 JPEG、PNG 或 WebP 图片')
+      }
       const result = await uploadReviewImage(file)
       if (scope !== scopeRevision) return
       images.value.push(result)
     }
   } catch (failure) {
-    if (scope === scopeRevision) error.value = failure instanceof Error ? failure.message : '图片上传失败'
+    if (scope === scopeRevision) uploadError.value = failure instanceof Error ? failure.message : '图片上传失败'
   } finally {
     if (scope === scopeRevision) uploading.value = false
   }
@@ -263,38 +267,25 @@ onBeforeUnmount(() => {
           />
         </label>
         <small class="field-help order-review-count">{{ textLength }} / 500 字，至少 10 字</small>
-        <label class="order-review-content">
-          评价图片 <small class="field-help">{{ images.length }} / 3 张</small>
-          <input
-            type="file"
-            multiple
-            accept="image/jpeg,image/png,image/webp"
-            :disabled="images.length >= 3"
-            @change="upload"
-          >
-        </label>
-        <div
-          v-if="images.length"
-          class="review-image-row"
+        <ImageAttachments
+          label="评价图片"
+          :items="images"
+          :max="3"
+          :disabled="locked"
+          :uploading="uploading"
+          :error="uploadError"
+          multiple
+          @select="upload"
+          @remove="images.splice($event, 1)"
         >
-          <figure
-            v-for="(image, index) in images"
-            :key="image.id"
-          >
-            <img
-              :src="image.url"
-              :alt="`待提交的评价图片 ${index + 1}`"
-              referrerpolicy="no-referrer"
-            >
-            <button
-              type="button"
-              class="inline-button"
-              @click="images.splice(index, 1)"
-            >
-              移除第 {{ index + 1 }} 张
-            </button>
-          </figure>
-        </div>
+          <template #image="{ item, label }">
+            <CommentImage
+              :image="item"
+              :label="`待提交的${label}`"
+              retry-label="重新读取评价图片"
+            />
+          </template>
+        </ImageAttachments>
       </fieldset>
       <div class="order-review-actions">
         <span class="field-help">提交后评价将公开，无法自行修改。</span>
@@ -419,7 +410,6 @@ onBeforeUnmount(() => {
 .order-review-result time { color: var(--craft-muted); font-size: 12px; }
 .order-review-result p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .review-image-row { display: flex; flex-wrap: wrap; gap: 10px; }
-.review-image-row figure { display: grid; gap: 4px; margin: 0; }
 .review-image-row :deep(.work-image), .review-image-row img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; }
 .review-image-row :deep(img) { width: 100%; height: 100%; object-fit: cover; }
 </style>

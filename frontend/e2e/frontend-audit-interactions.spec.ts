@@ -19,6 +19,12 @@ const application = {
   id: '11', userId: '5', nickname: '测试申请人', status: 'PENDING', realName: '测试姓名',
   categories: [], originalWorks: [], previousApplicationId: '10',
 }
+const imageFile = {
+  name: 'sample.png', mimeType: 'image/png',
+  buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf5sAAAAASUVORK5CYII=', 'base64'),
+}
+const imageUrl = `data:image/png;base64,${imageFile.buffer.toString('base64')}`
+const imageExpiry = '2099-01-01T00:00:00+08:00'
 
 function deferred() {
   let release!: () => void
@@ -53,6 +59,7 @@ async function mockSession(page: Page, role: 'BUYER' | 'CREATOR' | 'ADMIN' | 'GU
 }
 
 test('取消订单弹窗核对对象，取消不写入而确认仅写一次', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 })
   await mockSession(page, 'BUYER')
   let writes = 0
   let order = pendingOrder
@@ -65,8 +72,10 @@ test('取消订单弹窗核对对象，取消不写入而确认仅写一次', as
   await page.goto('/orders/71?side=BUYER')
   const open = page.getByRole('button', { name: '取消订单', exact: true })
   const dialog = page.getByRole('dialog', { name: '取消订单？' })
+  await expect(page.locator('.order-overview-status')).toHaveText('待付款')
   await open.click()
   await expect(dialog).toContainText('STOCK71')
+  await expect(dialog.getByRole('button', { name: '确认取消订单', exact: true })).toBeInViewport()
   await dialog.getByRole('button', { name: '取消', exact: true }).click()
   expect(writes).toBe(0)
   await expect(open).toBeFocused()
@@ -74,6 +83,85 @@ test('取消订单弹窗核对对象，取消不写入而确认仅写一次', as
   await dialog.getByRole('button', { name: '确认取消订单', exact: true }).click()
   await expect(page.locator('.work-section-heading .work-status')).toHaveText('已取消')
   expect(writes).toBe(1)
+})
+
+test('作品主图可用键盘和拖放上传，失败保留已选图片和封面顺序', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await mockSession(page, 'CREATOR')
+  const held = deferred()
+  let uploads = 0
+  await page.route(api + '/work-images', async route => {
+    const id = String(++uploads)
+    expect(route.request().headers()['content-type']).toContain('multipart/form-data')
+    if (id === '1') await held.pending
+    if (id === '2') return route.fulfill({ status: 503, json: { code: 503, message: '图片服务暂不可用' } })
+    await route.fulfill({ status: 201, json: { code: 0, data: { id } } })
+  })
+  await page.route(api + '/work-images/*', route => route.fulfill({ json: { code: 0, data: {
+    id: route.request().url().split('/').at(-1), url: `${imageUrl}#${route.request().url().split('/').at(-1)}`, expiresAt: imageExpiry,
+  } } }))
+  await page.goto('/creator/works/new')
+  const picker = page.locator('.image-attachments').filter({ has: page.getByLabel('作品主图', { exact: true }) })
+  const add = picker.getByRole('button', { name: /添加图片/ })
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), add.press('Enter')])
+  await chooser.setFiles(imageFile)
+  try {
+    await expect(picker.getByRole('button', { name: '正在上传…' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: '保存草稿' })).toBeDisabled()
+  } finally {
+    held.release()
+  }
+  await expect(picker.getByText('1 / 9 张')).toBeVisible()
+
+  const transfer = await page.evaluateHandle(bytes => {
+    const file = new File([new Uint8Array(bytes)], 'sample.png', { type: 'image/png' })
+    const data = new DataTransfer()
+    data.items.add(file)
+    return data
+  }, Array.from(imageFile.buffer))
+  await add.dispatchEvent('dragover', { dataTransfer: transfer })
+  await add.dispatchEvent('drop', { dataTransfer: transfer })
+  await transfer.dispose()
+  await expect(picker.getByRole('alert')).toHaveText('图片服务暂不可用')
+  await expect(picker.getByText('1 / 9 张')).toBeVisible()
+  await picker.getByLabel('作品主图', { exact: true }).setInputFiles(imageFile)
+  await expect(picker.getByText('2 / 9 张')).toBeVisible()
+  const first = picker.getByRole('img', { name: '作品主图 1', exact: true })
+  await expect(first).toHaveAttribute('src', /#1$/)
+  await picker.getByRole('button', { name: '作品主图第2张前移' }).click()
+  await expect(first).toHaveAttribute('src', /#3$/)
+  const cover = picker.locator('.image-attachments__item').filter({ has: page.getByText('封面', { exact: true }) })
+  await expect(cover.getByRole('img')).toHaveAttribute('src', /#3$/)
+  await picker.getByRole('button', { name: '移除作品主图 1' }).click()
+  await expect(first).toHaveAttribute('src', /#1$/)
+  await expect(picker.getByRole('button', { name: '移除作品主图 1' })).toBeFocused()
+})
+
+test('窄窗的定制需求参考图批次失败时保留文字和已上传缩略图', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 })
+  await mockSession(page, 'BUYER')
+  let uploads = 0
+  const first = { id: '61', url: imageUrl, expiresAt: imageExpiry }
+  await page.route(api + '/custom-request-images', route => {
+    if (++uploads === 2) return route.fulfill({ status: 503, json: { code: 503, message: '上传暂不可用' } })
+    return route.fulfill({ status: 201, json: { code: 0, data: first } })
+  })
+  await page.route(api + '/custom-request-images/61', route => route.fulfill({ json: { code: 0, data: first } }))
+  await page.goto('/my-requests/new')
+
+  const description = '制作一套温润的木质杯垫并按照参考图保留边缘纹理。'
+  const field = page.getByLabel('需求描述', { exact: true })
+  await field.fill(description)
+  const picker = page.locator('.image-attachments').filter({ has: page.getByLabel('参考图片', { exact: true }) })
+  await picker.getByLabel('参考图片', { exact: true }).setInputFiles([imageFile, { ...imageFile, name: 'second.png' }])
+  await expect(picker.getByRole('alert')).toHaveText('上传暂不可用')
+  await expect(picker.getByText('1 / 9 张')).toBeVisible()
+  await expect(picker.getByRole('img', { name: '参考图片 1' })).toBeVisible()
+  await expect(field).toHaveValue(description)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  await picker.getByRole('button', { name: '移除参考图片 1' }).press('Enter')
+  await expect(picker.getByText('0 / 9 张')).toBeVisible()
+  await expect(picker.getByRole('button', { name: /添加图片/ })).toBeFocused()
 })
 
 test('地址与品类编辑取消确认后保留未保存字段', async ({ page }) => {

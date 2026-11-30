@@ -273,9 +273,9 @@
 
 .cf-publication-section .work-field ~ .work-field,
 .cf-publication-section .cf-publication-fields + .work-field,
-.cf-publication-section .image-picker + .work-field,
+.cf-publication-section .image-attachments + .work-field,
 .cf-publication-section .field-error + .work-field,
-.cf-publication-section .cf-publication-fields + .image-picker {
+.cf-publication-section .cf-publication-fields + .image-attachments {
   margin-top: 14px;
 }
 
@@ -310,22 +310,6 @@
 .cf-publication-trade .trade-toggle input { background: #a1a1aa; }
 .cf-publication-trade .trade-toggle input:checked { background: var(--craft-primary); }
 .cf-publication-trade .trade-toggle input:disabled { opacity: .55; cursor: not-allowed; }
-
-.cf-publication-section .image-picker legend { color: var(--craft-ink); font-weight: 550; }
-.cf-publication-section .image-picker-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.cf-publication-section .image-upload-box {
-  background: var(--craft-bg);
-  border-color: #a1a1aa;
-  border-radius: 8px;
-  color: var(--craft-muted);
-}
-
-.cf-publication-section .image-upload-box:hover { border-color: #92400e; color: #92400e; }
-.cf-publication-section .image-upload-box:focus-within { outline-color: #a15c08; }
-.cf-publication-section .image-picker-item > .work-image { border-radius: 8px; }
-.cf-publication-section .image-picker-actions { justify-content: flex-start; flex-wrap: wrap; }
-.cf-publication-section .image-picker-actions button { background: #f4f4f5; color: var(--craft-ink); border-radius: 4px; }
-.cf-publication-section .cover-mark { color: var(--craft-ink); background: #fffffff0; border-radius: 4px; }
 
 .cf-publication-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .cf-publication-guidance { flex: 1 1 300px; }
@@ -375,5 +359,4 @@
   .cf-publication-card > :is(.cf-publication-warning, .form-alert, .form-success) { margin-inline: 14px; }
   .cf-publication-fields,
   .cf-publication-materials .work-detail-grid { grid-template-columns: 1fr; }
-  .cf-publication-section .image-picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

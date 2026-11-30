@@ -232,6 +232,10 @@
   overscroll-behavior: contain;
 }
 .craft-messages .chat-transcript:focus-visible { outline-offset: -3px; }
+.craft-messages .chat-latest { position: relative; height: 0; }
+.craft-messages .chat-latest button { position: absolute; inset: auto 20px 10px auto; z-index: 1; padding: 7px 12px; border-color: #f1d7a8; border-radius: 999px; background: #fffbeb; color: #713f12; box-shadow: 0 2px 8px #18181b1a; }
+.craft-messages .chat-latest button:hover { background: #fef3c7; }
+.craft-messages .chat-latest .app-icon { transform: rotate(90deg); }
 .craft-messages .chat-empty { margin: 18px 0; color: var(--craft-muted); font-size: 13px; text-align: center; }
 .craft-messages .chat-older { display: block; margin: 0 auto 12px; }
 /* 日期分隔与同分钟时间分组：消息不再逐条携带完整时间戳。 */

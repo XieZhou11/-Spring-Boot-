@@ -7,6 +7,7 @@ import type { InteractionStats, WorkComment } from '@/types/interaction'
 import type { ImageVO } from '@/types/creator'
 import WorkPagination from './WorkPagination.vue'
 import CommentImage from './CommentImage.vue'
+import ImageAttachments from './ImageAttachments.vue'
 import ReportDialog from './ReportDialog.vue'
 import { reportWork, reportComment } from '@/api/report'
 import type { ReportInput } from '@/types/report'
@@ -28,6 +29,7 @@ const uploading = ref(false)
 const content = ref('')
 const images = ref<ImageVO[]>([])
 const error = ref('')
+const uploadError = ref('')
 const reactionError = ref('')
 const unknown = ref(false)
 const checked = ref(false)
@@ -62,15 +64,13 @@ async function reaction(kind: 'like' | 'favorite') {
   catch (failure) { if (current === revision) reactionError.value = failure instanceof Error ? failure.message : '操作失败，可重试' }
   finally { if (current === revision) busy.value = false }
 }
-async function upload(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]; input.value = ''
-  if (!file || uploading.value || busy.value || images.value.length >= 3) return
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) { error.value = '请选择不超过5MB的JPG、PNG或WebP图片'; return }
+async function upload([file]: File[]) {
+  if (!file || uploading.value || busy.value || unknown.value || images.value.length >= 3) return
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) { uploadError.value = '请选择不超过 5 MiB 的 JPEG、PNG 或 WebP 图片'; return }
   const current = revision
-  uploading.value = true; error.value = ''
+  uploading.value = true; uploadError.value = ''
   try { const image = await api.uploadCommentImage(file); if (current === revision) images.value.push(image) }
-  catch (failure) { if (current === revision) error.value = failure instanceof Error ? failure.message : '上传失败' }
+  catch (failure) { if (current === revision) uploadError.value = failure instanceof Error ? failure.message : '图片上传失败' }
   finally { if (current === revision) uploading.value = false }
 }
 async function submit() {
@@ -81,7 +81,7 @@ async function submit() {
   try {
     await api.postComment(props.workId, content.value, images.value.map(image => image.id))
     if (current !== revision) return
-    content.value = ''; images.value = []; await load(1)
+    content.value = ''; images.value = []; uploadError.value = ''; await load(1)
   } catch (failure) {
     if (current !== revision) return
     if (failure instanceof ApiError && failure.status === 0) { unknown.value = true; checked.value = false; error.value = '评论提交结果未知，请先刷新核对评论列表，避免重复发表。' }
@@ -130,6 +130,7 @@ function prepareVerification(input: ReportInput) {
 watch([() => props.workId, () => auth.session?.userId, () => auth.session?.activeRole, () => auth.session?.roles.includes('ADMIN')], () => {
   revision++; readRevision++; clearTimeout(timer)
   stats.value = undefined; comments.value = []; content.value = ''; images.value = []; unknown.value = false; checked.value = false; busy.value = false; uploading.value = false
+  uploadError.value = ''
   reactionError.value = ''
   reportTarget.value = ''; reportMessage.value = ''
   void load(1)
@@ -248,41 +249,25 @@ onBeforeUnmount(() => { revision++; readRevision++; clearTimeout(timer) })
         placeholder="请输入 10—500 字"
       />
       <p class="field-help">
-        {{ Array.from(content.trim()).length }}/500 · 最多 3 张 JPG、PNG 或 WebP 图片，每张不超过 5 MB
+        {{ Array.from(content.trim()).length }} / 500 字
       </p>
-      <label class="comment-upload">评论图片<input
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        :disabled="uploading || busy || unknown || images.length >= 3"
-        @change="upload"
-      ></label>
-      <div
-        v-if="images.length"
-        class="comment-images"
+      <ImageAttachments
+        label="评论图片"
+        :items="images"
+        :max="3"
+        :disabled="busy || unknown"
+        :uploading="uploading"
+        :error="uploadError"
+        @select="upload"
+        @remove="images.splice($event, 1)"
       >
-        <div
-          v-for="(image, index) in images"
-          :key="image.id"
-        >
+        <template #image="{ item, label }">
           <CommentImage
-            :image="image"
-            :label="`待发布评论图片 ${index + 1}`"
-          /><button
-            type="button"
-            class="inline-button"
-            :disabled="busy || unknown"
-            @click="images.splice(index, 1)"
-          >
-            移除图片 {{ index + 1 }}
-          </button>
-        </div>
-      </div>
-      <p
-        v-if="uploading"
-        role="status"
-      >
-        正在上传图片…
-      </p>
+            :image="item"
+            :label="`待发布${label}`"
+          />
+        </template>
+      </ImageAttachments>
       <p
         v-if="unknown"
         class="field-error"
@@ -407,7 +392,6 @@ onBeforeUnmount(() => { revision++; readRevision++; clearTimeout(timer) })
 .comment-form textarea { display: block; box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--craft-border); font: inherit; resize: vertical; }
 .comment-form .field-help, .comment-form [role=status] { margin: 0; }
 .comment-form .button-primary { justify-self: end; }
-.comment-upload input { display: block; width: 100%; max-width: 100%; margin-top: 6px; font-size: 13px; }
 .comment-empty { padding: 15px 0; text-align: center; }
 .work-comment { padding: 16px 0; border-top: 1px solid var(--craft-border); }
 .comment-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; overflow-wrap: anywhere; }

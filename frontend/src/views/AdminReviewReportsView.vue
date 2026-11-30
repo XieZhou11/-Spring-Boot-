@@ -28,6 +28,7 @@ const page = computed(() => Math.min(1_000_000, Math.max(1, Math.floor(Number(ro
 const selected = computed(() => typeof route.query.reportId === 'string' && /^\d+$/.test(route.query.reportId) ? route.query.reportId : '')
 const rows = ref<ReviewReportVO[]>([])
 const detail = ref<ReviewReportDetailVO>()
+const detailPanel = ref<HTMLElement>()
 const total = ref(0)
 const size = ref(20)
 const loading = ref(false)
@@ -153,6 +154,15 @@ watch([selected, adminId], () => {
   detail.value = undefined; notice.value = ''; loadingDetail.value = false
   void loadDetail()
 }, { immediate: true, flush: 'sync' })
+// 双栏内重置详情滚动，窄窗上下排列时把新选中的材料带入视口。
+watch([selected, detailPanel], ([id, panel]) => {
+  if (!id || !panel) return
+  panel.scrollTop = 0
+  if (window.matchMedia('(max-width: 930px)').matches) {
+    panel.focus({ preventScroll: true })
+    panel.scrollIntoView({ block: 'start' })
+  }
+}, { flush: 'post' })
 // 举报、账号或会话切换时撤下上一上下文的消息，并丢弃已经发出的请求结果。
 watch(() => detail.value?.conversationId, conversationId => {
   messageRevision++
@@ -210,18 +220,23 @@ onBeforeUnmount(() => { queueRevision++; detailRevision++; messageRevision++ })
         >
           当前筛选下暂无评价举报。
         </p>
-        <button
-          v-for="row in rows"
-          :key="row.id"
-          type="button"
-          class="report-queue-row"
-          :aria-pressed="selected === row.id"
-          @click="router.push({ query: { ...route.query, reportId: row.id } })"
+        <div
+          v-if="rows.length"
+          class="report-queue-list"
         >
-          <strong>举报 #{{ row.id }} · {{ reportReasons[row.reasonCode] ?? row.reasonCode }}</strong>
-          <span>{{ row.description || '图片证据' }}</span>
-          <small>{{ row.status === 'PENDING' ? '待处理' : '已处理' }} · {{ formatTime(row.createdAt) }}</small>
-        </button>
+          <button
+            v-for="row in rows"
+            :key="row.id"
+            type="button"
+            class="report-queue-row"
+            :aria-pressed="selected === row.id"
+            @click="router.push({ query: { ...route.query, reportId: row.id } })"
+          >
+            <strong>举报 #{{ row.id }} · {{ reportReasons[row.reasonCode] ?? row.reasonCode }}</strong>
+            <span>{{ row.description || '图片证据' }}</span>
+            <small>{{ row.status === 'PENDING' ? '待处理' : '已处理' }} · {{ formatTime(row.createdAt) }}</small>
+          </button>
+        </div>
         <WorkPagination
           :page="page"
           :total="total"
@@ -231,7 +246,12 @@ onBeforeUnmount(() => { queueRevision++; detailRevision++; messageRevision++ })
           @change="next => filter(status, next)"
         />
       </aside>
-      <section class="review-detail report-detail">
+      <section
+        ref="detailPanel"
+        class="review-detail report-detail"
+        aria-label="评价举报详情"
+        tabindex="0"
+      >
         <p
           v-if="detailError"
           class="form-alert"

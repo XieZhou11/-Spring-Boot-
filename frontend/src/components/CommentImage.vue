@@ -4,7 +4,7 @@ import { getCommentImage } from '@/api/interaction'
 import { useAuthStore } from '@/stores/auth'
 import { imageRenewalDelay } from '@/utils/imageExpiry'
 import type { ImageVO } from '@/types/creator'
-const props = defineProps<{ image: ImageVO; label: string }>()
+const props = defineProps<{ image: ImageVO; label: string; retryLabel?: string }>()
 const auth = useAuthStore()
 const url = ref('')
 const failed = ref(false)
@@ -41,7 +41,7 @@ onBeforeUnmount(() => { revision++; clearTimeout(timer) })
       class="inline-button"
       @click="load()"
     >
-      重新读取评论图片
+      {{ retryLabel ?? '重新读取评论图片' }}
     </button>
   </div>
 </template>

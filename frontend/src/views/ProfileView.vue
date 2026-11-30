@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import AccountLayout from '@/layouts/AccountLayout.vue'
 import AccountField from '@/components/AccountField.vue'
+import ImageUploadButton from '@/components/ImageUploadButton.vue'
 import { getProfile, updateProfile, uploadAvatar } from '@/api/account'
 import { getCreatorPauseState, setCreatorPause } from '@/api/admin'
 import { useAuthForm } from '@/composables/useAuthForm'
@@ -128,10 +129,7 @@ async function save() {
 }
 
 /** 不提前替换图片；服务器成功绑定新头像后才更新显示，失败保留原头像。 */
-async function selectAvatar(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
+async function selectAvatar([file]: File[]) {
   if (!file || avatarUploading.value) return
   avatarError.value = ''
   avatarNotice.value = ''
@@ -232,21 +230,18 @@ onBeforeUnmount(() => {
           <h2 id="profile-avatar-title">
             头像
           </h2>
-          <p>JPEG / PNG 图片，大小不超过 2 MiB</p>
-          <label
-            class="button-secondary avatar-upload"
-            :class="{ 'is-disabled': avatarUploading }"
-          >
-            {{ avatarUploading ? '正在上传…' : '更换头像' }}
-            <input
-              class="visually-hidden"
-              type="file"
-              accept="image/jpeg,image/png"
-              aria-label="选择头像文件"
-              :disabled="avatarUploading"
-              @change="selectAvatar"
-            >
-          </label>
+          <p id="profile-avatar-hint">
+            JPEG 或 PNG · 最大 2 MiB
+          </p>
+          <ImageUploadButton
+            class="avatar-upload"
+            accept="image/jpeg,image/png"
+            input-label="选择头像文件"
+            button-label="更换头像"
+            described-by="profile-avatar-hint"
+            :uploading="avatarUploading"
+            @select="selectAvatar"
+          />
           <p
             v-if="avatarError"
             class="avatar-feedback field-error"

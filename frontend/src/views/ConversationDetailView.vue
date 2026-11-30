@@ -31,6 +31,7 @@ const conversation = ref<ConversationVO>(); const messages = ref<ChatMessageVO[]
 const ownAvatarUrl = ref(''); const otherAvatarUrl = ref('')
 const loading = ref(false); const olderLoading = ref(false); const sending = ref(false); const uploading = ref(false); const uncertain = ref(false)
 const content = ref(''); const error = ref(''); const loadError = ref(''); const readError = ref(''); const transcript = ref<HTMLElement>()
+const hasNewMessages = ref(false)
 const imageInput = ref<HTMLInputElement>()
 const referencedNode = ref<{ id: string; nodeCode: string }>(); const referenceLoading = ref(false); const referenceError = ref('')
 let referenceRevision = 0; let restoredReferenceId: string | undefined; let activeDraftId = ''; let activeDraftUserId = ''
@@ -190,11 +191,23 @@ function keepDraft() {
 /** 唯一编号去重，字符串大整数比较避免序号精度丢失。 */
 function merge(items: ChatMessageVO[]) { const map = new Map(messages.value.map(message => [message.id, message])); for (const message of items) map.set(message.id, message); messages.value = [...map.values()].sort((a, b) => BigInt(a.seqNo) < BigInt(b.seqNo) ? -1 : 1) }
 function atBottom() { const node = transcript.value; return !node || node.scrollHeight - node.scrollTop - node.clientHeight < 70 }
+function clearLatestHint() { if (atBottom()) hasNewMessages.value = false }
+
+function scrollToLatest() {
+  if (transcript.value) transcript.value.scrollTop = transcript.value.scrollHeight
+  hasNewMessages.value = false
+}
+
+function showLatest() {
+  scrollToLatest()
+  transcript.value?.focus({ preventScroll: true })
+}
+
 async function observe(scrollBottom: boolean) {
   const expected = generation
   await nextTick()
   if (disposed || expected !== generation) return
-  if (scrollBottom && transcript.value) transcript.value.scrollTop = transcript.value.scrollHeight
+  if (scrollBottom) scrollToLatest()
   observer?.disconnect()
   // 只把在当前可见窗口实际出现的消息推进已读；隐藏标签页不消耗未读。
   observer = new IntersectionObserver(entries => {
@@ -211,10 +224,10 @@ async function markRead() {
   catch { if (current === generation) readError.value = '已读状态同步失败，点击重试。' }
   finally { if (readingGeneration === current) readingGeneration = undefined; if (current === generation && !readError.value && BigInt(desiredRead) > BigInt(acknowledgedRead)) void markRead() }
 }
-/** 重连或推送只触发持久化补拉；分页补齐断线期间所有消息后再更新界面。 */
+/** 每页补拉到达时判断是否贴近底部，保留等待响应期间滚动过的阅读位置。 */
 async function refresh(initial = false) {
   if (refreshing) { refreshAgain = true; return }
-  refreshing = true; const current = generation; const shouldScroll = initial || atBottom(); loading.value = true
+  refreshing = true; const current = generation; loading.value = true
   try {
     const detail = await getConversation(id())
     if (current !== generation) return
@@ -225,13 +238,18 @@ async function refresh(initial = false) {
     do {
       const result = await getMessages(id(), cursor ? { afterSeq: cursor } : undefined)
       if (current !== generation) return
-      merge(result.items)
+      const latest = messages.value.at(-1)
+      const follow = !cursor || atBottom()
+      if (!follow && latest && result.items.some(message => BigInt(message.seqNo) > BigInt(latest.seqNo))) hasNewMessages.value = true
+      if (result.items.length) merge(result.items)
       syncCursor = result.items.at(-1)?.seqNo || cursor || '0'
-      if (!cursor) { hasOlder.value = result.hasMore; break }
+      if (!cursor) hasOlder.value = result.hasMore
+      await observe(follow)
+      if (current !== generation || !cursor) break
       if (!result.hasMore || !result.items.length) break
       cursor = result.items.at(-1)!.seqNo
     } while (!disposed)
-    loadError.value = ''; await observe(shouldScroll)
+    if (current === generation) loadError.value = ''
   } catch (failure) { if (current === generation) loadError.value = failure instanceof Error ? failure.message : '消息读取失败' }
   finally { refreshing = false; loading.value = false; if (refreshAgain && !disposed) { refreshAgain = false; void refresh() } }
 }
@@ -335,6 +353,7 @@ watch([() => route.params.id, () => auth.session?.userId], () => {
   if (!route.path.startsWith('/messages/conversations/')) return
   activeDraftId = id(); activeDraftUserId = auth.session?.userId || ''
   generation++; referenceRevision++; observer?.disconnect(); clearTimeout(readTimer); syncCursor = undefined; messages.value = []; conversation.value = undefined; content.value = ''; uploading.value = false; sending.value = false; error.value = ''; loadError.value = ''; readError.value = ''; referencedNode.value = undefined; referenceError.value = ''; referenceLoading.value = false; attempt.value = undefined; uncertain.value = false; desiredRead = '0'; acknowledgedRead = '0'
+  hasNewMessages.value = false
   const draft = auth.session?.userId ? readConversationDraft(auth.session.userId, id()) : undefined
   if (draft) { content.value = draft.content; attempt.value = draft.attempt; uncertain.value = draft.uncertain; restoredReferenceId = draft.referencedNodeId }
   else restoredReferenceId = undefined
@@ -509,6 +528,7 @@ usePageActivation(focused)
         aria-label="沟通消息"
         aria-live="polite"
         tabindex="0"
+        @scroll.passive="clearLatestHint"
       >
         <button
           v-if="hasOlder"
@@ -579,6 +599,18 @@ usePageActivation(focused)
             </div>
           </article>
         </template>
+      </div>
+      <div
+        v-if="hasNewMessages"
+        class="chat-latest"
+      >
+        <button
+          type="button"
+          class="button-secondary"
+          @click="showLatest"
+        >
+          查看最新消息 <AppIcon name="arrow" />
+        </button>
       </div>
       <form
         v-if="conversation.canSend || pendingImages || uncertain"

@@ -448,9 +448,15 @@ useActivationRead(() => JSON.stringify(currentContext()), load)
                 >
                   {{ order.title }}
                 </h1>
-                <p class="order-number">
-                  订单号 <span>{{ order.orderNo }}</span>
-                </p>
+                <div class="order-overview-context">
+                  <p class="order-number">
+                    订单号 <span>{{ order.orderNo }}</span>
+                  </p>
+                  <span
+                    class="work-status order-overview-status"
+                    :data-status="order.status"
+                  >{{ orderStatus[order.status] || order.status }}</span>
+                </div>
               </div>
               <div class="order-overview-actions">
                 <button

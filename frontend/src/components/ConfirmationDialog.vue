@@ -75,7 +75,13 @@ function complete(confirmed: boolean) {
   box-shadow: 0 16px 48px #18181b35;
 }
 .craft-confirmation::backdrop { background: #18181b66; }
-.craft-confirmation h2 { margin: 0 0 8px; font: 650 20px/1.45 var(--craft-font); }
-.craft-confirmation p { margin: 0; overflow-wrap: anywhere; }
-.craft-confirmation__actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.craft-confirmation h2 { margin: 0 0 8px; font: 650 19px/1.45 var(--craft-font); }
+.craft-confirmation p { margin: 0; color: var(--craft-muted); font: 400 14px/1.65 var(--craft-font); white-space: pre-line; overflow-wrap: anywhere; }
+.craft-confirmation__actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--craft-border); }
+.craft-confirmation__actions button { justify-content: center; min-height: 40px; padding: 8px 16px; font-size: 13px; }
+.craft-confirmation__actions button:focus-visible { outline-offset: 2px; }
+@media (max-width: 440px) {
+  .craft-confirmation { padding: 18px; }
+  .craft-confirmation__actions button { flex: 1 1 auto; min-height: 44px; }
+}
 </style>

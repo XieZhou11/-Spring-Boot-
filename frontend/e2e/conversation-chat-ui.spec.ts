@@ -30,12 +30,20 @@ const conversation: ConversationVO = {
 }
 
 /** 保留真实会话页面和渲染，仅用浏览器拦截替代后端及头像对象。 */
-async function mockChat(page: Page, currentConversation = () => conversation, role: 'BUYER' | 'CREATOR' = 'BUYER') {
+async function mockChat(
+  page: Page,
+  currentConversation = () => conversation,
+  role: 'BUYER' | 'CREATOR' = 'BUYER',
+  onIncoming?: (notify: () => void) => void,
+) {
   let profileReads = 0
   const profile: ProfileVO = { ...session, bio: null, avatarUrl: ownAvatar, avatarExpiresAt: null }
-  await page.routeWebSocket('**/api/ws', socket => socket.onMessage(message => {
-    if (message === 'PING') socket.send(JSON.stringify({ type: 'PONG' }))
-  }))
+  await page.routeWebSocket('**/api/ws', socket => {
+    onIncoming?.(() => socket.send(JSON.stringify({ type: 'CHAT_MESSAGE', message: { conversationId: conversation.id } })))
+    socket.onMessage(message => {
+      if (message === 'PING') socket.send(JSON.stringify({ type: 'PONG' }))
+    })
+  })
   await page.route('**/test-chat-avatars/**', route => {
     if (new URL(route.request().url()).searchParams.get('signature') === 'initial') return route.fulfill({ status: 403 })
     return route.fulfill({ contentType: 'image/svg+xml', body: avatarImage })
@@ -78,6 +86,44 @@ test('一条会话中的多条本人消息共用一次头像资料查询', async
   await expect(avatars).toHaveCount(3)
   await expect.poll(() => avatars.evaluateAll(images => images.every(image => (image as HTMLImageElement).naturalWidth > 0))).toBe(true)
   expect(profileReads()).toBe(1)
+})
+
+test('新消息响应到达时保留历史阅读位置，可以回到最新消息', async ({ page }) => {
+  const scrollMessages = Array.from({ length: 24 }, (_, index) => ({
+    ...messages[3]!, id: String(index + 1), seqNo: String(index + 1), content: `较早的沟通消息 ${index + 1}`,
+  }))
+  const incoming = { ...messages[3]!, id: '25', seqNo: '25', content: '这条消息稍后送达' }
+  let notify: (() => void) | undefined
+  let hasPush = false
+  let release: () => void = () => {}
+  const response = new Promise<void>(resolve => { release = resolve })
+  await mockChat(page, () => conversation, 'BUYER', handler => { notify = handler })
+  await page.route(`${api}/conversations/71/messages**`, async route => {
+    const after = new URL(route.request().url()).searchParams.get('afterSeq')
+    if (after === '24' && hasPush) await response
+    await route.fulfill({ json: { code: 0, data: {
+      items: after === null ? scrollMessages : after === '24' && hasPush ? [incoming] : [], hasMore: false,
+    } } })
+  })
+  await page.goto('/messages/conversations/71')
+  const log = page.getByRole('log', { name: '沟通消息' })
+  await expect(log.getByRole('article')).toHaveCount(scrollMessages.length)
+  const distance = () => log.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)
+  await expect.poll(distance).toBeLessThan(2)
+  await expect.poll(() => !!notify).toBe(true)
+
+  const request = page.waitForRequest(url => url.url().includes('/messages?afterSeq=24'))
+  hasPush = true
+  notify!()
+  await request
+  const position = await log.evaluate(el => { el.scrollTop -= 330; return el.scrollTop })
+  expect(await distance()).toBeGreaterThan(200)
+  release()
+
+  await expect(log.getByText(incoming.content!)).toBeAttached()
+  await expect.poll(() => log.evaluate(el => el.scrollTop)).toBe(position)
+  await page.getByRole('button', { name: /查看最新消息/ }).click()
+  await expect.poll(distance).toBeLessThan(2)
 })
 
 test('对方头像加载失败后显示昵称首字，续签后以新地址恢复', async ({ page }) => {

@@ -239,12 +239,11 @@
 .craft-account-panel .category-choice { padding: 7px 10px; border-color: var(--craft-border); border-radius: 8px; background: var(--craft-bg); }
 .craft-account-panel .category-choice:has(input:checked) { border-color: #d4d4d8; background: #f4f4f5; }
 .craft-account-panel :is(.work-editor, .material-work) { border-color: var(--craft-border); border-radius: 12px; background: var(--craft-bg); }
-.craft-account-panel .work-editor legend,
+.craft-account-panel .work-editor > legend,
 .craft-account-panel .material-work h3 { font: 650 14px/1.4 var(--craft-font); }
 .craft-account-panel .work-images { gap: 10px; }
-.craft-account-panel :is(.private-image img, .image-placeholder, .image-upload) { border-color: #d4d4d8; border-radius: 8px; background: #f4f4f5; color: var(--craft-muted); }
+.craft-account-panel :is(.private-image img, .image-placeholder) { border-color: #d4d4d8; border-radius: 8px; background: #f4f4f5; color: var(--craft-muted); }
 .craft-account-panel .private-image figcaption,
-.craft-account-panel .image-picker-label span { color: var(--craft-muted); }
 .craft-account-panel .privacy-note { padding: 11px 13px; border: 1px solid var(--craft-border); border-radius: 8px; background: var(--craft-bg); color: var(--craft-muted); font-size: 12px; }
 .craft-account-panel .material-fields > div { border-color: var(--craft-border); }
 .craft-account-panel :is(.material-fields dt, .material-summary) { color: var(--craft-muted); }

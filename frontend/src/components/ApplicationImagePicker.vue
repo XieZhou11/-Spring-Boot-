@@ -1,20 +1,18 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { uploadApplicationImage } from '@/api/creator'
+import ImageAttachments from './ImageAttachments.vue'
 import PrivateApplicationImage from '@/components/PrivateApplicationImage.vue'
 
-defineProps<{ label: string; disabled?: boolean; error?: string }>()
+const props = defineProps<{ label: string; disabled?: boolean; error?: string }>()
 const images = defineModel<string[]>({ required: true })
 const emit = defineEmits<{ busy: [value: boolean] }>()
 const uploading = ref(false)
 const uploadError = ref('')
 
 /** 上传成功才绑定文件编号；单张失败不丢弃已有图片和其他输入。 */
-async function choose(event: Event) {
-  const input = event.target as HTMLInputElement
-  const files = Array.from(input.files || [])
-  input.value = ''
-  if (!files.length || uploading.value) return
+async function choose(files: File[]) {
+  if (props.disabled || uploading.value) return
   uploadError.value = ''
   uploading.value = true
   emit('busy', true)
@@ -41,51 +39,23 @@ async function choose(event: Event) {
 </script>
 
 <template>
-  <div class="image-picker">
-    <p class="image-picker-label">
-      {{ label }} <span>至少 1 张</span>
-    </p>
-    <div class="work-images">
-      <div
-        v-for="(id, index) in images"
-        :key="id"
-        class="image-tile"
-      >
-        <PrivateApplicationImage
-          :image-id="id"
-          :label="`${label} ${index + 1}`"
-        />
-        <button
-          class="inline-button delete-button"
-          type="button"
-          :disabled="disabled || uploading"
-          :aria-label="`移除${label} ${index + 1}`"
-          @click="images = images.filter((_, i) => i !== index)"
-        >
-          移除
-        </button>
-      </div>
-      <label
-        class="image-upload"
-        :class="{ 'is-disabled': disabled || uploading }"
-      ><span aria-hidden="true">＋</span>{{ uploading ? '正在上传…' : '添加图片' }}
-        <input
-          class="visually-hidden"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          multiple
-          :aria-label="`上传${label}`"
-          :disabled="disabled || uploading"
-          @change="choose"
-        >
-      </label>
-    </div>
-    <p
-      v-if="uploadError || error"
-      class="field-error"
-      role="alert"
-    >
-      {{ uploadError || error }}
-    </p>
-  </div>
+  <ImageAttachments
+    :label="label"
+    :input-label="`上传${label}`"
+    :items="images"
+    :error="uploadError || error"
+    :disabled="disabled"
+    :uploading="uploading"
+    hint="至少 1 张"
+    multiple
+    @select="choose"
+    @remove="index => images = images.filter((_, i) => i !== index)"
+  >
+    <template #image="{ item, label: imageLabel }">
+      <PrivateApplicationImage
+        :image-id="item"
+        :label="imageLabel"
+      />
+    </template>
+  </ImageAttachments>
 </template>

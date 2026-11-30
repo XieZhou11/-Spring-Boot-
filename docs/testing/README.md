@@ -1,5 +1,7 @@
 # 测试结果记录
 
+图片上传、历史聊天阅读位置和后台举报队列见 [T-038 测试记录](T-038-attachment-and-review-ui.md)。
+
 聊天输入、选图直发和发送重试见 [T-037 测试记录](T-037-chat-composer-send.md)。
 
 详情历史返回、列表状态恢复和桌面及窄屏聊天选图见 [T-036 测试记录](T-036-contextual-navigation-chat-icon.md)。

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { WorkVO } from '../src/types/work'
 import type { OrderVO, QuoteComparisonVO } from '../src/types/quote'
+import type { ContentReportVO } from '../src/types/report'
 import { origin } from './environment'
 
 const time = '2026-11-26T00:00:00+08:00'
@@ -36,6 +37,39 @@ async function mockApi(page: Page, resolve: Mock) {
     })
   })
 }
+
+test('后台举报队列最后一项打开后，桌面和窄窗都能看到详情', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  const items: ContentReportVO[] = Array.from({ length: 20 }, (_, index) => ({
+    id: String(index + 1), targetType: 'COMMENT', targetId: '2', targetSummary: `待处理评论 ${index + 1}`,
+    reasonCode: 'ABUSE', description: null, imageIds: [], status: 'PENDING', latestResult: null,
+    decisionReason: null, createdAt: time, lastProcessedAt: null,
+  }))
+  await mockApi(page, path => {
+    if (path === '/sessions/current') return { data: { ...session, roles: ['ADMIN'], activeRole: 'ADMIN' } }
+    if (path === '/admin/reports') return { data: { ...empty, items, total: 40 } }
+    if (path === '/reports/20') return { data: {
+      report: items[19], targetState: '可见', targetSummary: items[19]!.targetSummary,
+      history: [], evidence: [], allowedDecisions: [],
+    } }
+    return undefined
+  })
+
+  await page.goto('/admin/content-reports')
+  const row = page.getByRole('button', { name: /待处理评论 20/ })
+  await row.click()
+  await expect(row).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('heading', { name: '举报评论 #20' })).toBeInViewport()
+  await expect(page.getByLabel('举报状态筛选')).toBeInViewport()
+  await expect(page.getByRole('navigation', { name: '举报分页' })).toBeInViewport()
+  await expect(page).toHaveURL(/reportId=20/)
+
+  await page.setViewportSize({ width: 920, height: 680 })
+  await page.goto('/admin/content-reports')
+  await row.click()
+  await expect(page.getByRole('heading', { name: '举报评论 #20' })).toBeInViewport()
+  await expect(page.getByRole('region', { name: '内容举报详情' })).toBeFocused()
+})
 
 test('广场等待卡片渲染后恢复浏览位置，直接打开结果锚点时避开页头', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })

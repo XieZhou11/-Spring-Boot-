@@ -1,19 +1,17 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue'
+import { ref } from 'vue'
+import ImageAttachments from './ImageAttachments.vue'
 import WorkImage from './WorkImage.vue'
 import { uploadWorkImage } from '@/api/work'
 
 const props = defineProps<{ label: string; max: number; disabled?: boolean; cover?: boolean }>()
 const ids = defineModel<string[]>({ required: true })
 const emit = defineEmits<{ uploading: [busy: boolean] }>()
-const inputId = useId()
 const loading = ref(false)
 const error = ref('')
 /** 串行真实上传；部分失败保留已成功图片，不清空原有顺序。 */
-async function upload(event: Event) {
-  const input = event.target as HTMLInputElement
-  const files = [...(input.files || [])]
-  input.value = ''
+async function upload(files: File[]) {
+  if (props.disabled || loading.value) return
   error.value = ''
   loading.value = true
   emit('uploading', true)
@@ -37,71 +35,26 @@ function move(index: number, offset: number) {
 }
 </script>
 <template>
-  <fieldset
-    class="image-picker"
-    :disabled="disabled || loading"
+  <ImageAttachments
+    :label="label"
+    :items="ids"
+    :max="max"
+    :hint="cover ? '首张为封面，可调整顺序' : '可选的尺寸补充说明'"
+    :cover="cover"
+    :disabled="disabled"
+    :uploading="loading"
+    :error="error"
+    multiple
+    gallery
+    @select="upload"
+    @move="move"
+    @remove="index => ids = ids.filter((_, i) => i !== index)"
   >
-    <legend>{{ label }}</legend>
-    <p class="field-help">
-      JPEG / PNG / WebP，每张不超过 5 MiB；{{ cover ? '首张为封面，可调整顺序。' : '可选的尺寸补充说明。' }}
-    </p>
-    <div class="image-picker-grid">
-      <div
-        v-for="(id, index) in ids"
-        :key="id"
-        class="image-picker-item"
-      >
-        <WorkImage
-          :image-id="id"
-          :label="`${label} ${index + 1}`"
-        />
-        <span class="cover-mark">{{ index === 0 && cover ? '封面' : index + 1 }}</span>
-        <div class="image-picker-actions">
-          <button
-            type="button"
-            :disabled="index === 0"
-            :aria-label="`${label}第${index + 1}张前移`"
-            @click="move(index, -1)"
-          >
-            ←
-          </button>
-          <button
-            type="button"
-            :disabled="index === ids.length - 1"
-            :aria-label="`${label}第${index + 1}张后移`"
-            @click="move(index, 1)"
-          >
-            →
-          </button>
-          <button
-            type="button"
-            :aria-label="`删除${label}第${index + 1}张`"
-            @click="ids = ids.filter((_, i) => i !== index)"
-          >
-            移除
-          </button>
-        </div>
-      </div>
-      <label
-        v-if="ids.length < max"
-        :for="inputId"
-        class="image-upload-box"
-      ><span aria-hidden="true">＋</span>{{ loading ? '上传中…' : '添加图片' }}<input
-        :id="inputId"
-        :aria-label="label"
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        multiple
-        :disabled="disabled || loading"
-        @change="upload"
-      ></label>
-    </div>
-    <p
-      v-if="error"
-      role="alert"
-      class="field-error"
-    >
-      {{ error }}
-    </p>
-  </fieldset>
+    <template #image="{ item, label: imageLabel }">
+      <WorkImage
+        :image-id="item"
+        :label="imageLabel"
+      />
+    </template>
+  </ImageAttachments>
 </template>

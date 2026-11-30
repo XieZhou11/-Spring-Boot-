@@ -8,6 +8,8 @@ import HistoryBackLink from '@/components/HistoryBackLink.vue'
 import WorkCard from '@/components/WorkCard.vue'
 import WorkPagination from '@/components/WorkPagination.vue'
 import PrivateImage from '@/components/PrivateImage.vue'
+import ImageAttachments from '@/components/ImageAttachments.vue'
+import CommentImage from '@/components/CommentImage.vue'
 import { getCreator, getWorks } from '@/api/work'
 import { addReviewReportEvidence, getCreatorReviews, getReviewReportsForActor, reportReview, uploadReviewImage } from '@/api/review'
 import { reportCreatorProfile } from '@/api/report'
@@ -16,7 +18,7 @@ import ReportDialog from '@/components/ReportDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useHistoryReturn } from '@/composables/useHistoryReturn'
 import { useListQuery } from '@/composables/useListQuery'
-import type { PageVO } from '@/types/creator'
+import type { ImageVO, PageVO } from '@/types/creator'
 import type { CreatorPublicVO, WorkVO } from '@/types/work'
 import type { CreatorReviewVO, ReviewReportVO } from '@/types/review'
 import { formatTime } from '@/utils/creator'
@@ -56,9 +58,11 @@ const reviewError = ref('')
 const reportingId = ref('')
 const relatedReports = ref<Record<string, ReviewReportVO[]>>({})
 const evidenceText = ref<Record<string,string>>({})
-const evidenceImages = ref<Record<string,{id:string;url:string}[]>>({})
+const evidenceImages = ref<Record<string, ImageVO[]>>({})
 const reportStatus = ref<Record<string,string>>({})
+const evidenceImageErrors = ref<Record<string, string>>({})
 const uploadingEvidence = ref<Record<string, boolean>>({})
+const submittingEvidence = ref<Record<string, boolean>>({})
 const total = ref(0)
 const error = ref('')
 const loading = ref(false)
@@ -145,42 +149,46 @@ async function loadRelatedReports(reviewId: string) {
     if (current === reportRevision) reviewError.value = failure instanceof Error ? failure.message : '当前账号没有该评价举报的查询权限'
   }
 }
-async function uploadEvidenceImage(reportId: string, event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
+async function uploadEvidenceImage(reportId: string, [file]: File[]) {
   const list = evidenceImages.value[reportId] ?? []
-  if (!file || list.length >= 6 || uploadingEvidence.value[reportId]) return
+  if (!file || list.length >= 6 || uploadingEvidence.value[reportId] || submittingEvidence.value[reportId]) return
   // 先反馈文件问题，再向服务端上传并由服务端校验实际内容。
   if (!file.size || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-    reportStatus.value[reportId] = '请选择非空且不超过 5 MiB 的 JPEG、PNG 或 WebP 图片'
+    evidenceImageErrors.value[reportId] = '请选择非空且不超过 5 MiB 的 JPEG、PNG 或 WebP 图片'
     return
   }
   const current = reportRevision
   uploadingEvidence.value[reportId] = true
-  reportStatus.value[reportId] = ''
+  evidenceImageErrors.value[reportId] = ''
   try {
     const image = await uploadReviewImage(file)
     if (current === reportRevision) evidenceImages.value[reportId] = [...list, image]
   } catch (failure) {
-    if (current === reportRevision) reportStatus.value[reportId] = failure instanceof Error ? failure.message : '证据图片上传失败'
+    if (current === reportRevision) evidenceImageErrors.value[reportId] = failure instanceof Error ? failure.message : '证据图片上传失败'
   } finally {
     if (current === reportRevision) uploadingEvidence.value[reportId] = false
   }
 }
 async function submitEvidence(reviewId: string, reportId: string) {
   const current = reportRevision
-  if (uploadingEvidence.value[reportId]) return
+  if (uploadingEvidence.value[reportId] || submittingEvidence.value[reportId]) return
   const list = evidenceImages.value[reportId] ?? []
+  const content = evidenceText.value[reportId]?.trim() ?? ''
+  if (!content && !list.length) return
+  submittingEvidence.value[reportId] = true
+  reportStatus.value[reportId] = ''
   try {
-    await addReviewReportEvidence(reportId, { content: evidenceText.value[reportId]?.trim() ?? '', imageIds: list.map(x => x.id) })
+    await addReviewReportEvidence(reportId, { content, imageIds: list.map(image => image.id) })
     if (current !== reportRevision) return
     reportStatus.value[reportId] = '材料已提交'
     evidenceText.value[reportId] = ''
     evidenceImages.value[reportId] = []
+    evidenceImageErrors.value[reportId] = ''
     await loadRelatedReports(reviewId)
   } catch (failure) {
     if (current === reportRevision) reportStatus.value[reportId] = failure instanceof Error ? failure.message : '材料提交失败'
+  } finally {
+    if (current === reportRevision) submittingEvidence.value[reportId] = false
   }
 }
 // 主页举报入口：管理员不显示，提交后收起表单并提示。
@@ -211,6 +219,8 @@ watch([() => route.params.id, () => auth.session?.userId, () => auth.session?.ac
   evidenceImages.value = {}
   reportStatus.value = {}
   uploadingEvidence.value = {}
+  evidenceImageErrors.value = {}
+  submittingEvidence.value = {}
   profileReportOpen.value = false
   profileReportMessage.value = ''
   creator.value = undefined
@@ -420,19 +430,33 @@ onBeforeUnmount(() => { revision++; reviewsRevision++; reportRevision++; clearTi
               <label>{{ item.status === 'PENDING' ? '补充证据' : '处置异议' }}<textarea
                 v-model="evidenceText[item.id]"
                 maxlength="1000"
+                :disabled="submittingEvidence[item.id]"
               /></label>
-              <label>图片<input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                :disabled="uploadingEvidence[item.id] || (evidenceImages[item.id] || []).length >= 6"
-                @change="uploadEvidenceImage(item.id, $event)"
-              ></label>
+              <ImageAttachments
+                label="证据图片"
+                :items="evidenceImages[item.id] ?? []"
+                :max="6"
+                :disabled="submittingEvidence[item.id]"
+                :uploading="uploadingEvidence[item.id]"
+                :error="evidenceImageErrors[item.id]"
+                @select="uploadEvidenceImage(item.id, $event)"
+                @remove="evidenceImages[item.id]?.splice($event, 1)"
+              >
+                <template #image="{ item: image, label }">
+                  <CommentImage
+                    :image="image"
+                    :label="label"
+                    retry-label="重新读取证据图片"
+                  />
+                </template>
+              </ImageAttachments>
               <button
+                type="button"
                 class="button-primary"
-                :disabled="uploadingEvidence[item.id] || (!evidenceText[item.id]?.trim() && !(evidenceImages[item.id] || []).length)"
+                :disabled="uploadingEvidence[item.id] || submittingEvidence[item.id] || (!evidenceText[item.id]?.trim() && !evidenceImages[item.id]?.length)"
                 @click="submitEvidence(review.id,item.id)"
               >
-                提交材料
+                {{ submittingEvidence[item.id] ? '正在提交…' : '提交材料' }}
               </button>
             </template>
             <p

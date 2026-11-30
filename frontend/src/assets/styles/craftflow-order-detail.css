@@ -80,6 +80,12 @@
   gap: 8px;
 }
 .craftflow-order-main .order-overview-actions { margin-block: 4px; }
+.craftflow-order-main .order-overview-context { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; }
+.craftflow-order-main .order-overview-context .order-number { margin: 0; overflow-wrap: anywhere; }
+.craftflow-order-main .order-overview-status { padding: 2px 8px; border-radius: 6px; background: #f4f4f5; color: #3f3f46; font-weight: 600; }
+.craftflow-order-main .order-overview-status[data-status='PENDING_PAY'] { color: #92400e; background: #fffbeb; }
+.craftflow-order-main .order-overview-status[data-status='COMPLETED'] { color: #166534; background: #f0fdf4; }
+.craftflow-order-main .order-overview-status[data-status='AFTER_SALE'] { color: #991b1b; background: #fef2f2; }
 .craftflow-order-main .order-node-status {
   display: inline-flex;
   padding: 3px 8px;

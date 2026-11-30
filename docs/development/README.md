@@ -6,6 +6,8 @@ CraftFlow 前端后续修复按清单中的复现步骤、通过标准与回归�
 
 ## 当前记录
 
+[T-038 图片上传与查阅界面优化](tasks/T-038-attachment-and-review-ui.md) 覆盖表单上传、聊天历史阅读、后台举报队列和订单状态反馈。 [测试记录](../testing/T-038-attachment-and-review-ui.md)
+
 [T-037 聊天输入与发送](tasks/T-037-chat-composer-send.md) 覆盖隐藏输入框滚动条、键盘发送和选图直发。 [测试记录](../testing/T-037-chat-composer-send.md)
 
 [T-036 历史返回与聊天相册入口](tasks/T-036-contextual-navigation-chat-icon.md) 覆盖详情回退、列表上下文恢复和聊天选图图标。 [测试记录](../testing/T-036-contextual-navigation-chat-icon.md)

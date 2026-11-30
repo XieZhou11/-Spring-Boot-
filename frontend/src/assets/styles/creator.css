@@ -26,9 +26,7 @@
 .category-choice:has(input:checked) { background: #eaf0e0; border-color: #a3b48d; }
 .category-choice input { accent-color: var(--green); }
 .work-editor { min-width: 0; margin: 0; padding: 22px; display: grid; gap: 22px; border: 1px solid #dce1d0; border-radius: 6px; background: #f9faf3; }
-.work-editor legend { font-family: var(--serif); font-size: 17px; padding: 0 9px; }
-.image-picker-label { font-size: 12px; margin-bottom: 11px; }
-.image-picker-label span { margin-left: 9px; font-size: 10px; color: #939b85; }
+.work-editor > legend { font-family: var(--serif); font-size: 17px; padding: 0 9px; }
 .work-images { display: flex; flex-wrap: wrap; gap: 14px; }
 .private-image { width: 130px; max-width: 100%; margin: 0; }
 .private-image img, .image-placeholder { width: 130px; max-width: 100%; height: 118px; object-fit: cover; display: block; border: 1px solid #e0e5d7; border-radius: 4px; background: #eef0e5; }
@@ -37,11 +35,6 @@
 .private-image figcaption { margin-top: 7px; font-size: 10px; line-height: 1.6; color: #859077; }
 .private-image .field-error { font-size: 10px; line-height: 1.7; }
 .image-placeholder { display: grid; place-items: center; font-size: 11px; color: #939c85; }
-.image-upload { width: 130px; height: 118px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; border: 1px dashed #bbc8ac; border-radius: 4px; background: #f4f6eb; cursor: pointer; color: #81916d; font-size: 11px; }
-.image-upload > span { font-size: 27px; font-family: Georgia, serif; font-weight: 400; }
-.image-upload:focus-within { outline: 2px solid var(--green); outline-offset: 3px; }
-.image-upload.is-disabled { opacity: .55; cursor: wait; }
-.image-tile > button { margin-top: 4px; }
 .add-work { justify-self: start; font-size: 12px; }
 .privacy-note { color: #8c8673; font-size: 11px; line-height: 1.9; padding: 16px 18px; background: #f4f0e5; border-radius: 4px; }
 .material-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 13px; font-size: 11px; color: #89917c; margin: 22px 0; }
@@ -157,9 +150,8 @@
   .certification-overview { padding: 21px; }
   .certification-overview h2 { font-size: 20px; }
   .work-editor, .review-editor { padding: 17px; }
-  .private-image, .image-upload { width: 110px; }
+  .private-image { width: 110px; }
   .private-image img, .image-placeholder { width: 110px; height: 100px; }
-  .image-upload { height: 100px; }
   .material-fields > div { grid-template-columns: 85px minmax(0, 1fr); font-size: 11px; gap: 10px; }
   .material-work { padding: 15px; }
   .material-summary { gap: 10px; }

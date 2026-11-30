@@ -151,7 +151,7 @@ test('评价举报补证拒绝超过大小限制的图片并不发送上传请�
   await page.locator('.review-report-followup input[type=file]').setInputFiles({
     name: 'oversize.png', mimeType: 'image/png', buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
   })
-  await expect(page.locator('.review-report-followup')).toContainText(/5\s*(MiB|MB)/i)
+  await expect(page.locator('.review-report-followup').getByRole('alert')).toContainText(/5\s*(MiB|MB)/i)
   expect(uploads).toBe(0)
 })
 
@@ -166,18 +166,24 @@ test('同一评价的补证附件只属于所选举报', async ({ page }) => {
       { id: '20', reporterId: '12', status: 'PROCESSED' },
       { id: '21', reporterId: '13', status: 'PROCESSED' },
     ]
-    if (path.endsWith('/work-comment-images')) return { id: '88', url: '', expiresAt: '2099-01-01T00:00:00+08:00' }
+    if (path.endsWith('/work-comment-images')) return {
+      id: '88', url: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=', expiresAt: '2099-01-01T00:00:00+08:00',
+    }
   })
   await page.goto('/creators/10')
   await page.getByRole('button', { name: '查询关联举报' }).click()
   const first = page.locator('.review-report-followup').filter({ hasText: '举报 #20' })
   const second = page.locator('.review-report-followup').filter({ hasText: '举报 #21' })
   await first.locator('input[type=file]').setInputFiles({ name: 'proof.png', mimeType: 'image/png', buffer: Buffer.from('受控附件') })
+  await expect(first.getByRole('img', { name: '证据图片 1' })).toBeVisible()
+  await expect(second.getByRole('img')).toHaveCount(0)
   await expect(first.getByRole('button', { name: '提交材料' })).toBeEnabled()
   await expect(second.getByRole('button', { name: '提交材料' })).toBeDisabled()
   await first.locator('input[type=file]').setInputFiles({ name: 'invalid.txt', mimeType: 'text/plain', buffer: Buffer.from('不是图片') })
-  await expect(first.getByRole('status')).toContainText('JPEG、PNG 或 WebP')
+  await expect(first.getByRole('alert')).toContainText('JPEG、PNG 或 WebP')
   await expect(first.getByRole('button', { name: '提交材料' })).toBeEnabled()
+  await first.getByRole('button', { name: '移除证据图片 1' }).click()
+  await expect(first.getByRole('button', { name: '提交材料' })).toBeDisabled()
 })
 
 test('列表记录减少后校正末页并保留筛选', async ({ page }) => {
