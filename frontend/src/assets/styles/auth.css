@@ -1,7 +1,8 @@
 /* CraftFlow 认证页的双栏布局与表单，只作用于三个认证路由。 */
 .craft-auth {
   display: grid;
-  place-items: center;
+  align-items: start;
+  justify-items: center;
   min-height: 100svh;
   padding: 24px;
   background: #f8f9fa;
@@ -12,9 +13,7 @@
 .craft-auth__card {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  grid-template-rows: minmax(0, 1fr);
   width: min(100%, 980px);
-  height: 576px;
   border: 1px solid var(--craft-border);
   border-radius: 16px;
   background: var(--craft-surface);
@@ -28,7 +27,11 @@
   justify-content: space-between;
   gap: 32px;
   padding: 40px;
-  background: var(--craft-primary);
+  background-color: var(--craft-primary);
+  /* 照片上下已压暗，为品牌文案和功能列表留出对比度。 */
+  background-image: url('../images/craftflow-auth-background.webp');
+  background-position: center;
+  background-size: cover;
   color: #fff;
 }
 
@@ -37,6 +40,8 @@
   background: #f59e0b26;
   color: #fbbf24;
 }
+
+.craft-auth__intro .craft-brand:focus-visible { outline-color: #fbbf24; }
 
 .craft-auth__statement {
   margin: 40px 0 0;
@@ -77,17 +82,33 @@
 
 .craft-auth__content {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
   width: min(100%, 380px);
   min-width: 0;
-  min-height: 0;
 }
 
-/* 错误提示和窄屏表单在内容区内滚动，页签与品牌栏保持位置。 */
-.craft-auth__view {
-  margin: -5px;
-  padding: 5px;
-  overflow-y: auto;
+@media (width > 640px) and (height > 650px) {
+  /* 按共用最小高度定位顶部，表单提示增多时卡片随内容向下展开。 */
+  .craft-auth {
+    --auth-card-min-height: 576px;
+    padding-block-start: calc((100svh - var(--auth-card-min-height)) / 2);
+  }
+
+  .craft-auth__card {
+    min-height: var(--auth-card-min-height);
+  }
+
+  .craft-auth__view {
+    display: grid;
+    align-content: safe center;
+  }
+
+  /* 登录表单靠上摆放，页脚吸收剩余空间，错误提示仍随内容展开。 */
+  .craft-auth__view:has(> .craft-auth__login-footer) {
+    display: flex;
+    flex-direction: column;
+    padding-block-start: 32px;
+  }
 }
 
 .craft-auth__tabs {
@@ -263,6 +284,72 @@
   color: #991b1b;
 }
 
+.craft-auth__login-footer {
+  display: grid;
+  gap: 4px;
+  margin-block-start: auto;
+  padding-block-start: 24px;
+  color: var(--craft-muted);
+  text-align: center;
+}
+
+.craft-auth__policy-links,
+.craft-auth__trust {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.craft-auth__policy-links {
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--craft-border);
+}
+
+.craft-auth__policy-links button {
+  min-height: 28px;
+  padding: 0 1px;
+  border: 0;
+  background: transparent;
+  color: var(--craft-muted);
+  font-size: 13px;
+}
+
+.craft-auth__policy-links button:hover {
+  color: var(--craft-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.craft-auth__trust {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.craft-auth__trust .app-icon {
+  width: 14px;
+  height: 14px;
+  margin-inline-end: 4px;
+}
+
+.craft-auth__policy-dialog {
+  width: min(460px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: 24px;
+  border: 1px solid var(--craft-border);
+  border-radius: 14px;
+  background: var(--craft-surface);
+  color: var(--craft-ink);
+  box-shadow: 0 16px 48px #18181b35;
+}
+
+.craft-auth__policy-dialog::backdrop { background: #18181b66; }
+.craft-auth__policy-dialog h2 { font-size: 19px; }
+.craft-auth__policy-dialog p { margin-block-start: 10px; font-size: 14px; line-height: 1.7; }
+.craft-auth__policy-dialog .craft-auth__policy-version { margin-block-start: 4px; color: var(--craft-muted); font-size: 12px; }
+.craft-auth__policy-dialog form { display: flex; justify-content: flex-end; margin-block-start: 18px; }
+
 .craft-auth a:focus-visible,
 .craft-auth button:focus-visible {
   outline: 2px solid #a16207;
@@ -283,13 +370,16 @@
 
   .craft-auth__card {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    height: 616px;
   }
 
   .craft-auth__intro,
   .craft-auth__panel {
     padding: 20px;
+  }
+
+  /* 堆叠布局的品牌条较矮，使用与桌面同色的实底。 */
+  .craft-auth__intro {
+    background-image: none;
   }
 
   .craft-auth__statement,

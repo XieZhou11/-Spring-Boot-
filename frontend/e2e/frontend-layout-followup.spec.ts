@@ -331,8 +331,30 @@ test('认证三页布局对齐，矮窗出现错误后仍可键盘到达提交�
   await expect(page.getByRole('heading', { name: '欢迎回到匠心集' })).toBeVisible()
   const loginBounds = await authBounds()
   const tabs = page.getByRole('navigation', { name: '账号入口' })
+  const card = page.locator('.craft-auth__card')
+  // 登录页的表单靠上，说明入口在卡片底部，互不挤占。
+  await expect(page.getByText('匠心集官方平台', { exact: true })).toBeVisible()
+  const loginSpacing = await card.evaluate(element => {
+    const heading = element.querySelector('h1')!.getBoundingClientRect()
+    const tabs = element.querySelector('.craft-auth__tabs')!.getBoundingClientRect()
+    const submit = element.querySelector('.craft-auth__submit')!.getBoundingClientRect()
+    const footer = element.querySelector('footer')!.getBoundingClientRect()
+    return { above: heading.top - tabs.bottom, separation: footer.top - submit.bottom, below: element.getBoundingClientRect().bottom - footer.bottom }
+  })
+  expect(loginSpacing.above).toBeLessThan(80)
+  expect(loginSpacing.separation).toBeGreaterThanOrEqual(16)
+  expect(loginSpacing.below).toBeLessThan(52)
+  const email = page.getByLabel('邮箱地址')
+  await email.fill('123456@qq.com')
+  const terms = page.getByRole('button', { name: '《用户服务协议》', exact: true })
+  await terms.click()
+  await expect(page.getByRole('dialog', { name: '用户服务协议', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(terms).toBeFocused()
+  await expect(email).toHaveValue('123456@qq.com')
   await tabs.getByRole('link', { name: '新用户注册' }).click()
   await expect(page.getByRole('heading', { name: '创建匠心集账号' })).toBeVisible()
+  await expect(terms).toHaveCount(0)
   expect(await authBounds()).toEqual(loginBounds)
   expect(await page.evaluate(() => {
     const panel = document.querySelector('.craft-auth__view')!
@@ -342,17 +364,44 @@ test('认证三页布局对齐，矮窗出现错误后仍可键盘到达提交�
   await expect(page.getByRole('heading', { name: '设置新的登录密码' })).toBeVisible()
   expect(await authBounds()).toEqual(loginBounds)
   await tabs.getByRole('link', { name: '新用户注册' }).click()
+
+  const registerBounds = await card.boundingBox()
+  const submit = page.getByRole('button', { name: '注册账号' })
+  await submit.click()
+  await expect(page.getByLabel('昵称')).toBeFocused()
+  const errorBounds = await card.boundingBox()
+  expect(errorBounds!.y).toBe(registerBounds!.y)
+  expect(errorBounds!.height).toBeGreaterThan(registerBounds!.height)
+  await expect(submit).toBeInViewport({ ratio: 1 })
+
   await page.setViewportSize({ width: 1366, height: 540 })
+  await page.goto('/register')
   await page.getByRole('textbox', { name: '邮箱地址' }).fill('123456@qq.com')
   await page.getByRole('button', { name: '发送验证码' }).click()
   await expect(page.getByRole('alert')).toContainText('操作暂时不可用')
-  const submit = page.getByRole('button', { name: '注册账号' })
   for (let key = 0; key < 8; key++) {
     if (await submit.evaluate(element => element === document.activeElement)) break
     await page.keyboard.press('Tab')
   }
   await expect(submit).toBeFocused()
   await expect(submit).toBeInViewport()
+
+  await page.setViewportSize({ width: 390, height: 665 })
+  await page.goto('/login')
+  await expect(page.getByRole('heading', { name: '欢迎回到匠心集' })).toBeVisible()
+  const privacy = page.getByRole('button', { name: '《隐私政策》', exact: true })
+  await expect(privacy).toBeInViewport()
+  await privacy.click()
+  const privacyDialog = page.getByRole('dialog', { name: '隐私政策', exact: true })
+  await expect(privacyDialog).toBeVisible()
+  await privacyDialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(privacy).toBeFocused()
+  const narrowLogin = await card.boundingBox()
+  await tabs.getByRole('link', { name: '新用户注册' }).click()
+  await expect(page.getByRole('heading', { name: '创建匠心集账号' })).toBeVisible()
+  const narrowRegister = await card.boundingBox()
+  expect(narrowRegister!.y).toBe(narrowLogin!.y)
+  expect(narrowRegister!.height).toBeGreaterThan(narrowLogin!.height)
 })
 
 test('订单公开授权资料页和制作进度锚点均完整定位', async ({ page }) => {

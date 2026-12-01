@@ -32,7 +32,7 @@
 已完成。浏览器回归和保留差异见 [T-021 测试记录](../testing/T-021-craftflow-auth-discovery.md)。
 
 - 从登录、注册、找回密码和顶部导航建立样板。以「匠心集 CraftFlow」原型的浅色背景、白色内容区、深色主操作、细边框和状态徽章为参照，统一版心、字号、间距及按钮反馈。
-- 登录、注册和找回密码共用认证布局。切换页签时仅更新右侧表单内容，品牌栏、表单区和页签的位置与尺寸保持一致。注册和找回密码各填写一次密码。 [认证布局](../../frontend/src/layouts/AuthLayout.vue)
+- 登录、注册和找回密码共用认证布局。桌面常规窗口共用卡片最小高度，卡片顶部和页签对齐。邮箱登录表单靠上，底部可打开演示版用户服务协议和隐私政策。提示增多时卡片向下展开。窄屏和矮窗按内容决定卡片高度，超出视口时滚动整页。注册和找回密码各填写一次密码。 [认证布局](../../frontend/src/layouts/AuthLayout.vue)
 - 重做作品广场与详情，接现有分页和图片读取。关键词、两级品类、交易属性、价格区间和排序走现有查询参数。保留普通用户与管理员的访问边界、登录回跳和管理员显式进入前台的 `/discover`。
 - 用受保护的作品链接走一遍登录、回跳、刷新和继续浏览。校验注册后回登录、验证码发送失败与结果未知的反馈，并核对管理员默认跳转到 `/admin/dashboard`。复测 `auth.spec.ts`、`navigation-layout.spec.ts` 和 `work-publication.spec.ts` 的相关用例。 [认证原型](../prototypes/craftflow/AuthView.tsx) · [作品原型](../prototypes/craftflow/BuyerWorks.tsx) · [认证接口](../../frontend/src/api/auth.ts) · [作品广场](../../frontend/src/views/HomeView.vue)
 
