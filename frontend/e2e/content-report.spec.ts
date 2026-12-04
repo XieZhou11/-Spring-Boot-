@@ -52,9 +52,9 @@ test('举报入口提交、我的举报列表与后台隐藏评论处置', async
     const workReport = page.getByLabel('说明', { exact: true })
     const workReportText = '作品描述涉嫌夸大宣传，请管理员核实。'
     await workReport.fill(workReportText)
-    // 独立的评论读取失败时，作品举报草稿仍可继续提交。
+    // 点赞后刷新评论失败时，作品举报草稿仍可继续提交。
     await page.route(url => url.pathname === `/api/works/${workId}/comments`, route => route.abort('failed'), { times: 1 })
-    await page.getByRole('button', { name: '核对评论', exact: true }).click()
+    await page.getByRole('button', { name: '点赞 点赞数 0', exact: true }).click()
     await expect(page.getByRole('alert')).toContainText('请检查网络后重试')
     await expect(workReport).toHaveValue(workReportText)
     await page.getByRole('button', { name: '提交举报', exact: true }).click()

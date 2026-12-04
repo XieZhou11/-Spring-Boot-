@@ -11,6 +11,7 @@ const props = defineProps<{
   hint?: string
   error?: string
   gallery?: boolean
+  compact?: boolean
   cover?: boolean
   multiple?: boolean
   disabled?: boolean
@@ -50,9 +51,9 @@ async function remove(index: number) {
 <template>
   <fieldset
     class="image-attachments"
-    :class="{ 'image-attachments--gallery': gallery }"
+    :class="{ 'image-attachments--gallery': gallery, 'image-attachments--compact': compact }"
   >
-    <legend class="image-attachments__heading">
+    <legend :class="compact ? 'sr-only' : 'image-attachments__heading'">
       <span>{{ label }}</span>
       <span
         class="image-attachments__count"
@@ -60,6 +61,7 @@ async function remove(index: number) {
       >{{ items.length }}{{ max === undefined ? '' : ` / ${max}` }} 张</span>
     </legend>
     <p
+      v-if="!compact"
       :id="hintId"
       class="image-attachments__hint"
     >
@@ -122,11 +124,12 @@ async function remove(index: number) {
       <ImageUploadButton
         v-if="!full || uploading"
         :input-label="inputLabel ?? label"
-        :described-by="hintId"
+        :described-by="compact ? undefined : hintId"
         :multiple="multiple"
         :uploading="uploading"
         :disabled="disabled || full"
-        tile
+        :tile="!compact"
+        :droppable="compact"
         @select="pick"
       />
     </div>
@@ -154,6 +157,9 @@ async function remove(index: number) {
 .image-attachments__count { color: var(--craft-muted); font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
 .image-attachments__hint { margin: 3px 0 10px; color: var(--craft-muted); font-size: 12px; line-height: 1.5; }
 .image-attachments__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--image-tile-width)), 1fr)); align-items: start; gap: 9px; }
+.image-attachments--compact .image-attachments__grid { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.image-attachments--compact .image-attachments__item { width: 48px; }
+.image-attachments--compact .image-attachments__remove { inset: 2px 2px auto auto; width: 24px; height: 24px; }
 .image-attachments--gallery .image-attachments__grid > :deep(.image-upload-control:only-child) { grid-column: 1 / -1; }
 .image-attachments--gallery .image-attachments__grid > :deep(.image-upload-control:only-child button) { min-height: 116px; aspect-ratio: auto; }
 .image-attachments__item { min-width: 0; }

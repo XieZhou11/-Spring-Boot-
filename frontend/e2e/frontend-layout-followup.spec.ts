@@ -2,12 +2,14 @@ import { expect, test, type Page } from '@playwright/test'
 import type { WorkVO } from '../src/types/work'
 import type { OrderVO, QuoteComparisonVO } from '../src/types/quote'
 import type { ContentReportVO } from '../src/types/report'
+import type { WorkComment } from '../src/types/interaction'
 import { origin } from './environment'
 
 const time = '2026-11-26T00:00:00+08:00'
 const empty = { items: [], total: 0, page: 1, size: 20 }
 const session = { userId: '1', nickname: '测试买家', roles: ['BUYER'], activeRole: 'BUYER' }
 const testImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='
+const commentImage = { id: '6', url: testImage, expiresAt: '2099-12-01T00:00:00+08:00' }
 const work: WorkVO = {
   id: '1', creatorId: '2', creatorNickname: '手艺人', creatorAvatarUrl: null, creatorAvatarExpiresAt: null,
   title: '木制摆件', categoryId: '3', categoryPath: ['木工'], mainImageIds: [], specificationImageIds: [],
@@ -564,4 +566,128 @@ test('浏览器无障碍树的互动和通知控件名称包含正确计数', as
   } finally {
     await accessibility.detach()
   }
+})
+
+test('作品详情的图标互动与紧凑评论表单支持窄窗操作', async ({ page }) => {
+  await page.setViewportSize({ width: 740, height: 790 })
+  let liked = false
+  let favorited = false
+  const content = '这件木制摆件的纹理和打磨细节都很有意思。'
+  const items: WorkComment[] = []
+  await mockApi(page, (path, _, method) => {
+    if (path === '/works/1') return { data: work }
+    if (path === '/csrf') return { data: { headerName: 'X-CSRF-TOKEN', token: 'test' } }
+    if (path === '/works/1/interactions') return { data: {
+      likeCount: liked ? 2 : 1, favoriteCount: favorited ? 2 : 1, commentCount: items.length, liked, favorited,
+    } }
+    if (path === '/me/work-likes/1') return { data: { active: liked = method === 'PUT' } }
+    if (path === '/me/favorite-works/1') return { data: { active: favorited = method === 'PUT' } }
+    if (path === '/work-comment-images') return { data: commentImage, status: 201 }
+    if (path === '/works/1/comments') return { data: { ...empty, items, total: items.length } }
+    return undefined
+  })
+  await page.route(url => url.pathname === '/api/works/1/comments', async route => {
+    if (route.request().method() === 'POST') {
+      expect(route.request().postDataJSON()).toEqual({ content, imageIds: [commentImage.id] })
+      items.push({
+        id: '1', workId: '1', authorId: session.userId, authorNickname: session.nickname, avatarUrl: null,
+        avatarExpiresAt: null, content, images: [commentImage], imageIds: [commentImage.id], createdAt: time, canDelete: true,
+      })
+    }
+    await route.fallback()
+  })
+
+  await page.goto('/works/1')
+  for (const [name, count] of [['点赞', '点赞数'], ['收藏', '收藏数']]) {
+    const button = page.getByRole('button', { name: `${name} ${count} 1`, exact: true })
+    await expect(button).toHaveText('1')
+    await expect(button.locator('svg')).toHaveCSS('fill', 'none')
+    await button.press('Enter')
+    const selected = page.getByRole('button', { name: `取消${name} ${count} 2`, exact: true })
+    await expect(selected).toHaveAttribute('aria-pressed', 'true')
+    await expect(selected.locator('svg')).not.toHaveCSS('fill', 'none')
+    await selected.click()
+    await expect(button).toHaveAttribute('aria-pressed', 'false')
+  }
+
+  const composer = page.locator('.comment-form')
+  const editor = page.getByRole('textbox', { name: '评论内容' })
+  const attach = page.getByRole('button', { name: '添加图片', exact: true })
+  const submit = page.getByRole('button', { name: '发表评论', exact: true })
+  await expect(page.getByRole('button', { name: /核对评论|重新读取评论/ })).toHaveCount(0)
+  await expect(composer).not.toContainText('单张最多 5 MiB')
+  await expect(editor).toHaveAttribute('rows', '2')
+  expect((await composer.boundingBox())!.height).toBeLessThan(145)
+  expect((await attach.boundingBox())!.height).toBeLessThan(44)
+  expect(Math.abs((await attach.boundingBox())!.y - (await submit.boundingBox())!.y)).toBeLessThan(5)
+  await submit.click()
+  await expect(page.getByRole('alert')).toHaveText('评论须填写10—500字')
+  await editor.fill(content)
+  await page.getByLabel('评论图片', { exact: true }).setInputFiles({
+    name: 'invalid.gif', mimeType: 'image/gif', buffer: Buffer.from('invalid'),
+  })
+  await expect(page.getByRole('alert').filter({ hasText: '请选择' })).toContainText('JPEG、PNG 或 WebP')
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), attach.click()])
+  await chooser.setFiles({ name: 'attachment.png', mimeType: 'image/png', buffer: Buffer.from(testImage.split(',')[1]!, 'base64') })
+  const preview = page.getByRole('img', { name: '待发布评论图片 1', exact: true })
+  await expect(preview).toBeVisible()
+  await page.getByRole('button', { name: '移除评论图片 1' }).click()
+  await expect(preview).toHaveCount(0)
+  const transfer = await page.evaluateHandle(base64 => {
+    const files = new DataTransfer()
+    files.items.add(new File([Uint8Array.from(atob(base64), value => value.charCodeAt(0))], 'drop.png', { type: 'image/png' }))
+    return files
+  }, testImage.split(',')[1]!)
+  await attach.dispatchEvent('dragover', { dataTransfer: transfer })
+  await attach.dispatchEvent('drop', { dataTransfer: transfer })
+  await expect(preview).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 790 })
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await submit.click()
+  await expect(page.getByText(content, { exact: true })).toBeVisible()
+  await expect(editor).toHaveValue('')
+  await expect(preview).toHaveCount(0)
+})
+
+test('评论提交结果未知时才显示重新读取入口，读取失败可重试', async ({ page }) => {
+  const content = '请问木制摆件的表面是怎样手工打磨的？'
+  let readsAfterPost = 0
+  let posts = 0
+  await mockApi(page, path => {
+    if (path === '/works/1') return { data: work }
+    if (path === '/csrf') return { data: { headerName: 'X-CSRF-TOKEN', token: 'test' } }
+    if (path === '/works/1/interactions') return { data: {
+      likeCount: 0, favoriteCount: 0, commentCount: 0, liked: false, favorited: false,
+    } }
+    if (path === '/works/1/comments') return { data: empty }
+    return undefined
+  })
+  await page.route(url => url.pathname === '/api/works/1/comments', async route => {
+    if (route.request().method() === 'POST') {
+      posts++
+      return route.abort('failed')
+    }
+    if (posts && ++readsAfterPost === 1) return route.abort('failed')
+    await route.fallback()
+  })
+  await page.goto('/works/1')
+  await expect(page.getByText('暂无评论', { exact: true })).toBeVisible()
+  const editor = page.getByRole('textbox', { name: '评论内容' })
+  const submit = page.getByRole('button', { name: '发表评论', exact: true })
+  const reload = page.getByRole('button', { name: '重新读取评论', exact: true })
+  await expect(reload).toHaveCount(0)
+  await editor.fill(content)
+  await submit.click()
+  await expect(page.getByRole('alert')).toContainText('评论提交结果未知')
+  await reload.click()
+  await expect(page.getByRole('alert')).toContainText('请检查网络后重试')
+  await expect(submit).toBeDisabled()
+  await reload.click()
+  await expect(page.getByRole('status').filter({ hasText: '已重新读取评论' })).toBeVisible()
+  await expect(reload).toHaveCount(0)
+  await expect(editor).toHaveValue(content)
+  await expect(submit).toBeDisabled()
+  await page.getByRole('button', { name: '已核对列表，确认未发表，允许再次提交' }).click()
+  await expect(submit).toBeEnabled()
+  expect(posts).toBe(1)
 })

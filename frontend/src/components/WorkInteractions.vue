@@ -7,6 +7,7 @@ import type { InteractionStats, WorkComment } from '@/types/interaction'
 import type { ImageVO } from '@/types/creator'
 import WorkPagination from './WorkPagination.vue'
 import CommentImage from './CommentImage.vue'
+import AppIcon from './AppIcon.vue'
 import ImageAttachments from './ImageAttachments.vue'
 import ReportDialog from './ReportDialog.vue'
 import { reportWork, reportComment } from '@/api/report'
@@ -29,6 +30,7 @@ const uploading = ref(false)
 const content = ref('')
 const images = ref<ImageVO[]>([])
 const error = ref('')
+const loadError = ref('')
 const uploadError = ref('')
 const reactionError = ref('')
 const unknown = ref(false)
@@ -36,23 +38,30 @@ const checked = ref(false)
 let revision = 0
 let readRevision = 0
 let timer: ReturnType<typeof setTimeout> | undefined
-async function load(next = page.value) {
+async function load(next = page.value, verifySubmission = false) {
   const context = revision
   const current = ++readRevision
-  loading.value = true; error.value = ''; clearTimeout(timer)
+  loading.value = true; loadError.value = ''; clearTimeout(timer)
   try {
     const [state, result] = await Promise.all([api.getInteractions(props.workId), api.getComments(props.workId, next)])
     if (context !== revision || current !== readRevision) return
     // 删除或并发变化可能让当前页失效，重新读取最后有效页，保留其余评论的入口。
     const lastPage = Math.max(1, Math.ceil(result.total / result.size))
-    if (next > lastPage) { await load(lastPage); return }
+    if (next > lastPage) { await load(lastPage, verifySubmission); return }
     stats.value = state; comments.value = result.items; page.value = next; total.value = result.total
-    if (unknown.value) checked.value = true
+    // 只在用户主动核对最新评论且读取成功后开放草稿处置。
+    if (verifySubmission && unknown.value) {
+      checked.value = true
+      error.value = ''
+    }
     // 头像从原评论分页续签，权限失效时一起撤下旧正文与签名。
     const delay = imageRenewalDelay(...result.items.map(comment => comment.avatarExpiresAt))
     if (delay !== undefined) timer = setTimeout(() => void load(), delay)
   } catch (failure) {
-    if (context === revision && current === readRevision) { stats.value = undefined; comments.value = []; error.value = failure instanceof Error ? failure.message : '互动读取失败' }
+    if (context === revision && current === readRevision) {
+      stats.value = undefined; comments.value = []; checked.value = false
+      loadError.value = failure instanceof Error ? failure.message : '评论读取失败'
+    }
   } finally { if (context === revision && current === readRevision) loading.value = false }
 }
 async function reaction(kind: 'like' | 'favorite') {
@@ -84,7 +93,7 @@ async function submit() {
     content.value = ''; images.value = []; uploadError.value = ''; await load(1)
   } catch (failure) {
     if (current !== revision) return
-    if (failure instanceof ApiError && failure.status === 0) { unknown.value = true; checked.value = false; error.value = '评论提交结果未知，请先刷新核对评论列表，避免重复发表。' }
+    if (failure instanceof ApiError && failure.status === 0) { unknown.value = true; checked.value = false; error.value = '评论提交结果未知，草稿已保留，请先核对评论列表。' }
     else error.value = failure instanceof Error ? failure.message : '评论发表失败'
   } finally { if (current === revision) busy.value = false }
 }
@@ -130,6 +139,7 @@ function prepareVerification(input: ReportInput) {
 watch([() => props.workId, () => auth.session?.userId, () => auth.session?.activeRole, () => auth.session?.roles.includes('ADMIN')], () => {
   revision++; readRevision++; clearTimeout(timer)
   stats.value = undefined; comments.value = []; content.value = ''; images.value = []; unknown.value = false; checked.value = false; busy.value = false; uploading.value = false
+  error.value = ''
   uploadError.value = ''
   reactionError.value = ''
   reportTarget.value = ''; reportMessage.value = ''
@@ -156,23 +166,29 @@ onBeforeUnmount(() => { revision++; readRevision++; clearTimeout(timer) })
         <!-- 将计数放入按钮名称，讲述人聚焦时可同时播报操作和次数。 -->
         <button
           v-if="stats"
-          class="button-secondary reaction-like"
+          type="button"
+          class="reaction-button reaction-like"
           :disabled="busy || loading"
           :aria-label="`${stats.liked ? '取消点赞' : '点赞'} 点赞数 ${stats.likeCount}`"
           :aria-pressed="stats.liked"
+          :title="stats.liked ? '取消点赞' : '点赞'"
           @click="reaction('like')"
         >
-          {{ stats.liked ? '取消点赞' : '点赞' }} <span>{{ stats.likeCount }}</span>
+          <AppIcon name="heart" />
+          <span>{{ stats.likeCount }}</span>
         </button>
         <button
           v-if="stats"
-          class="button-secondary reaction-favorite"
+          type="button"
+          class="reaction-button reaction-favorite"
           :disabled="busy || loading"
           :aria-label="`${stats.favorited ? '取消收藏' : '收藏'} 收藏数 ${stats.favoriteCount}`"
           :aria-pressed="stats.favorited"
+          :title="stats.favorited ? '取消收藏' : '收藏'"
           @click="reaction('favorite')"
         >
-          {{ stats.favorited ? '取消收藏' : '收藏' }} <span>{{ stats.favoriteCount }}</span>
+          <AppIcon name="star" />
+          <span>{{ stats.favoriteCount }}</span>
         </button>
         <button
           v-if="creatorId !== auth.session?.userId"
@@ -214,13 +230,6 @@ onBeforeUnmount(() => { revision++; readRevision++; clearTimeout(timer) })
         v-if="stats"
         class="muted"
       >{{ stats.commentCount }} 评论</span>
-      <button
-        class="inline-button"
-        :disabled="loading || busy"
-        @click="load()"
-      >
-        核对评论
-      </button>
     </header>
     <p
       v-if="reportScope === 'comment' && reportMessage"
@@ -228,73 +237,94 @@ onBeforeUnmount(() => { revision++; readRevision++; clearTimeout(timer) })
     >
       {{ reportMessage }}
     </p>
-    <p
-      v-if="error"
-      class="form-alert"
-      role="alert"
+    <div
+      v-if="error || loadError || (unknown && !checked)"
+      class="form-alert comment-feedback"
     >
-      {{ error }}
-    </p>
+      <p
+        v-if="error || loadError"
+        role="alert"
+      >
+        {{ loadError || error }}
+      </p>
+      <button
+        v-if="loadError || (unknown && !checked)"
+        type="button"
+        class="inline-button"
+        :disabled="loading || busy"
+        @click="load(unknown ? 1 : page, unknown)"
+      >
+        重新读取评论
+      </button>
+    </div>
     <form
       v-if="allowed"
       class="comment-form"
       @submit.prevent="submit"
     >
-      <label for="work-comment">评论内容</label><textarea
+      <label
+        class="sr-only"
+        for="work-comment"
+      >评论内容</label>
+      <textarea
         id="work-comment"
         v-model="content"
-        rows="4"
+        rows="2"
         maxlength="1000"
         :disabled="busy || unknown"
-        placeholder="请输入 10—500 字"
+        placeholder="写下你的评论（10—500 字）"
+        @input="error = ''"
       />
-      <p class="field-help">
-        {{ Array.from(content.trim()).length }} / 500 字
-      </p>
-      <ImageAttachments
-        label="评论图片"
-        :items="images"
-        :max="3"
-        :disabled="busy || unknown"
-        :uploading="uploading"
-        :error="uploadError"
-        @select="upload"
-        @remove="images.splice($event, 1)"
+      <div class="comment-form-toolbar">
+        <ImageAttachments
+          label="评论图片"
+          :items="images"
+          :max="3"
+          :disabled="busy || unknown"
+          :uploading="uploading"
+          :error="uploadError"
+          compact
+          @select="upload"
+          @remove="images.splice($event, 1)"
+        >
+          <template #image="{ item, label }">
+            <CommentImage
+              :image="item"
+              :label="`待发布${label}`"
+            />
+          </template>
+        </ImageAttachments>
+        <div class="comment-form-actions">
+          <span class="field-help">{{ Array.from(content.trim()).length }} / 500 字</span>
+          <button
+            type="submit"
+            class="button-primary"
+            :disabled="busy || uploading || unknown"
+          >
+            发表评论
+          </button>
+        </div>
+      </div>
+      <div
+        v-if="unknown && checked"
+        class="comment-recovery"
       >
-        <template #image="{ item, label }">
-          <CommentImage
-            :image="item"
-            :label="`待发布${label}`"
-          />
-        </template>
-      </ImageAttachments>
-      <p
-        v-if="unknown"
-        class="field-error"
-      >
-        结果未知，输入和图片已保留。<button
-          v-if="checked"
+        <span role="status">已重新读取评论</span>
+        <button
           type="button"
           class="inline-button"
           @click="unknown = false; error = ''"
         >
           已核对列表，确认未发表，允许再次提交
-        </button><button
-          v-if="checked"
+        </button>
+        <button
           type="button"
           class="inline-button"
           @click="unknown = false; content = ''; images = []; error = ''"
         >
           已找到评论，开始新评论
         </button>
-      </p>
-      <button
-        type="submit"
-        class="button-primary"
-        :disabled="busy || uploading || unknown"
-      >
-        发表评论
-      </button>
+      </div>
     </form>
     <p
       v-if="loading && !comments.length"
@@ -307,7 +337,7 @@ onBeforeUnmount(() => { revision++; readRevision++; clearTimeout(timer) })
       v-else-if="!comments.length && stats"
       class="comment-empty muted"
     >
-      还没有评论，留下你的第一份共鸣。
+      暂无评论
     </p>
     <article
       v-for="comment in comments"
@@ -380,19 +410,42 @@ onBeforeUnmount(() => { revision++; readRevision++; clearTimeout(timer) })
 .interaction-toolbar { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--craft-border); }
 .interaction-toolbar > .muted { color: var(--craft-muted); font-size: 13px; }
 .interaction-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.interaction-actions :is(.reaction-like, .reaction-favorite) { padding-inline: 10px; font-variant-numeric: tabular-nums; }
-.interaction-actions .reaction-like[aria-pressed=true] { border-color: #fecdd3; background: #fff1f2; color: #9f1239; }
-.interaction-actions .reaction-favorite[aria-pressed=true] { border-color: #fde68a; background: #fffbeb; color: #854d0e; }
+.reaction-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 48px;
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--craft-ink);
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.reaction-button .app-icon { flex: none; width: 20px; height: 20px; }
+.reaction-button:not(:disabled):hover { background: var(--craft-bg); }
+.reaction-button[aria-pressed=true] .app-icon { fill: currentColor; }
+.reaction-like[aria-pressed=true] .app-icon { color: #e9345b; }
+.reaction-favorite[aria-pressed=true] .app-icon { color: #b97700; }
 .interaction-actions .work-report-toggle { margin-inline-start: auto; color: var(--craft-muted); font-size: 13px; }
 .interaction-toolbar :deep(.report-dialog), .work-interactions :deep(.report-dialog) { background: var(--craft-bg); border: 1px solid var(--craft-border); }
 .work-interactions .work-section-heading { display: flex; justify-content: flex-start; gap: 8px 12px; }
-.work-section-heading > .inline-button { margin-inline-start: auto; }
-.comment-form { display: grid; gap: 10px; margin: 16px 0; padding: 16px; border: 1px solid var(--craft-border); border-radius: 10px; background: var(--craft-bg); }
-.comment-form > label { font-size: 13px; font-weight: 600; }
-.comment-form textarea { display: block; box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--craft-border); font: inherit; resize: vertical; }
-.comment-form .field-help, .comment-form [role=status] { margin: 0; }
-.comment-form .button-primary { justify-self: end; }
-.comment-empty { padding: 15px 0; text-align: center; }
+.comment-feedback p { margin: 0; }
+.comment-feedback .inline-button { margin-top: 4px; color: inherit; }
+.comment-form { display: grid; gap: 8px; margin: 0 0 12px; padding: 9px; border: 1px solid var(--craft-border); border-radius: 10px; background: var(--craft-bg); }
+.comment-form textarea { display: block; box-sizing: border-box; width: 100%; min-height: 0; padding: 7px 10px; border: 1px solid var(--craft-border); border-radius: 7px; font: inherit; line-height: 1.45; resize: vertical; }
+.comment-form-toolbar, .comment-form-actions, .comment-recovery { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.comment-form-toolbar { justify-content: space-between; }
+.comment-form-actions { margin-inline-start: auto; }
+.comment-form-actions .field-help { margin: 0; white-space: nowrap; }
+.comment-form-actions .button-primary { min-height: 36px; }
+.comment-recovery { font-size: 13px; }
+.comment-empty { margin: 0; padding: 10px 0; text-align: center; }
 .work-comment { padding: 16px 0; border-top: 1px solid var(--craft-border); }
 .comment-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; overflow-wrap: anywhere; }
 .comment-heading img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; }

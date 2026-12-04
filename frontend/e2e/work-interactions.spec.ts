@@ -28,10 +28,10 @@ test('审核上架后互动、导航收藏关注、邀请定制、取消与下�
     await page.goto(`/works/${workId}`)
     await expect(page.getByRole('heading', { name: '山间手工木杯垫', exact: true })).toBeVisible()
     const actions = page.getByRole('group', { name: '作品互动', exact: true })
-    await expect(actions.getByRole('button', { name: '点赞 点赞数 0', exact: true })).toHaveText('点赞 0')
+    await expect(actions.getByRole('button', { name: '点赞 点赞数 0', exact: true })).toHaveText('0')
     await actions.getByRole('button', { name: '点赞 点赞数 0', exact: true }).click()
-    await expect(actions.getByRole('button', { name: '取消点赞 点赞数 1', exact: true })).toHaveText('取消点赞 1')
-    await expect(actions.getByRole('button', { name: '收藏 收藏数 0', exact: true })).toHaveText('收藏 0')
+    await expect(actions.getByRole('button', { name: '取消点赞 点赞数 1', exact: true })).toHaveText('1')
+    await expect(actions.getByRole('button', { name: '收藏 收藏数 0', exact: true })).toHaveText('0')
     await actions.getByRole('button', { name: '收藏 收藏数 0', exact: true }).click()
     await page.getByRole('button', { name: '关注创作者', exact: true }).click()
     await page.getByLabel('评论内容', { exact: true }).fill('木纹的细节非常漂亮，很喜欢这样温暖的手作。')
@@ -60,8 +60,8 @@ test('审核上架后互动、导航收藏关注、邀请定制、取消与下�
     await expect(page.getByText('木纹的细节非常漂亮，很喜欢这样温暖的手作。', { exact: true })).toBeVisible()
     await expect(page.getByRole('img', { name: '评论图片 1', exact: true })).toBeVisible()
     await page.reload()
-    await expect(actions.getByRole('button', { name: '取消点赞 点赞数 1', exact: true })).toHaveText('取消点赞 1')
-    await expect(actions.getByRole('button', { name: '取消收藏 收藏数 1', exact: true })).toHaveText('取消收藏 1')
+    await expect(actions.getByRole('button', { name: '取消点赞 点赞数 1', exact: true })).toHaveText('1')
+    await expect(actions.getByRole('button', { name: '取消收藏 收藏数 1', exact: true })).toHaveText('1')
     await expect(page.getByRole('button', { name: '取消关注', exact: true })).toBeVisible()
     for (const width of [1366, 1440, 390]) {
       await page.setViewportSize({ width, height: 1000 })
@@ -185,7 +185,7 @@ test('关系操作可重试，评论响应丢失保留输入且核对时不重�
     await expect(page.getByRole('img', { name: '待发布评论图片 1', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '发表评论', exact: true })).toBeDisabled()
     expect(posts).toBe(1)
-    await page.getByRole('button', { name: '核对评论', exact: true }).click()
+    await page.getByRole('button', { name: '重新读取评论', exact: true }).click()
     await expect(page.getByText(text, { exact: true })).toBeVisible()
     expect(posts).toBe(1)
     expect((await (await page.request.get(`${api}/works/${workId}/comments`)).json()).data.total).toBe(1)
@@ -222,7 +222,8 @@ test('账号切换清除私有草稿并忽略前一账号的迟到关系响应',
       await gate
       try { await route.fulfill({ response }) } finally { finished = true }
     })
-    await page.getByRole('button', { name: '核对评论', exact: true }).click()
+    // 点赞完成后会重新读取互动状态，保留当前评论草稿并触发在途响应。
+    await page.getByRole('button', { name: '点赞 点赞数 0', exact: true }).click()
     await expect.poll(() => held).toBe(true)
     // 模拟另一标签页登录新账号后，当前标签页恢复焦点核验真实会话。
     expect((await mutate(page, '/sessions', 'post', { email, password: 'CraftTest123' })).status()).toBe(201)
@@ -285,7 +286,7 @@ test('删除末页唯一评论后自动返回仍有内容的前页', async ({ pa
     await page.getByRole('button', { name: '删除评论', exact: true }).click()
     await page.getByRole('dialog').getByRole('button', { name: '确认删除', exact: true }).click()
     await expect(page.locator('.work-comment')).toHaveCount(20)
-    await expect(page.getByText('还没有评论，留下你的第一份共鸣。', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('暂无评论', { exact: true })).toHaveCount(0)
   } finally { await adminContext.close(); await creatorContext.close() }
 })
 

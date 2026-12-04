@@ -9,6 +9,7 @@ const props = withDefaults(defineProps<{
   accept?: string
   multiple?: boolean
   tile?: boolean
+  droppable?: boolean
   disabled?: boolean
   uploading?: boolean
 }>(), {
@@ -31,7 +32,7 @@ function select(event: Event) {
 
 function dragOver(event: DragEvent) {
   const transfer = event.dataTransfer
-  if (!props.tile || !transfer?.types.includes('Files')) return
+  if (!(props.tile || props.droppable) || !transfer?.types.includes('Files')) return
   event.preventDefault()
   transfer.dropEffect = disabled.value ? 'none' : 'copy'
   dragging.value = !disabled.value
@@ -40,7 +41,7 @@ function dragOver(event: DragEvent) {
 function drop(event: DragEvent) {
   dragging.value = false
   const files = Array.from(event.dataTransfer?.files ?? [])
-  if (!props.tile || !files.length) return
+  if (!(props.tile || props.droppable) || !files.length) return
   event.preventDefault()
   if (!disabled.value) emit('select', files)
 }

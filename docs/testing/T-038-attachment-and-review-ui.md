@@ -11,3 +11,5 @@
 | 2026-11-30 | Chrome 加载作品与后台举报页面并截屏 | 通过 | 在 1366、390 像素宽度核对作品主图、封面、前移后移和添加入口。在 1366 像素宽度打开队列末项并核对详情位置。 |
 | 2026-11-30 | `npm run lint -- --ignore-pattern 'test-results-*/**'`、`npm run build -- --outDir <临时目录>`、`git diff --check` | 通过 | 首次 lint 扫到了历史生成的测试缓存，复测排除该目录。构建包含 TypeScript 检查。 |
 | 2026-11-30 | 真实 MySQL、OSS 及全量浏览器业务验收 | 未执行 | 本次验证关注前端上传、状态反馈和阅读位置，相关浏览器场景使用模拟接口。 |
+| 2026-12-01 | `node node_modules/@playwright/test/cli.js test frontend-layout-followup.spec.ts frontend-list-navigation.spec.ts --grep '图标互动\|提交结果未知\|无障碍树的互动\|评价举报补证\|所选举报'` | 首次窄窗检查失败，修正后 5 项通过 | 隐藏的附件标题原先撑出 390 像素视口。复测检查 740 × 790 和 390 像素布局、点赞收藏切换、图文发表评论、读取失败重试和举报补证。Edge 使用模拟接口。 |
+| 2026-12-01 | `node node_modules/eslint/bin/eslint.js src e2e vite.config.ts playwright.config.ts eslint.config.js --max-warnings 0`、`npm run build`、`git diff --check` | 通过 | 默认 lint 扫到历史生成的浏览器测试缓存，复测覆盖前端源码、测试和配置。构建包含 TypeScript 检查。 |

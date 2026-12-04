@@ -19,7 +19,7 @@
    & (Join-Path $demoRoot 'start-demo.ps1')
    ```
 
-2. 打开 [演示前台](http://127.0.0.1:15173/) 或 [演示后台](http://127.0.0.1:15173/admin/dashboard)。演示账号和操作顺序在演示目录的 `DEMO.md`。端口检查可以分别打开 [后端健康检查](http://127.0.0.1:18080/api/health) 和 [图片服务健康检查](http://127.0.0.1:19090/health)。打开作品广场并查看一张封面，可确认浏览器实际读到了演示图片。
+2. 打开 [演示前台](http://127.0.0.1:15173/) 或 [演示后台](http://127.0.0.1:15173/admin/dashboard)，使用下方的演示账号登录。端口检查可以分别打开 [后端健康检查](http://127.0.0.1:18080/api/health) 和 [图片服务健康检查](http://127.0.0.1:19090/health)。打开作品广场并查看一张封面，可确认浏览器实际读到了演示图片。
 
 3. 演示结束后，在 PowerShell 中停止演示进程。
 
@@ -27,6 +27,36 @@
    $demoRoot = Join-Path $env:LOCALAPPDATA 'CraftFlowDemo\handcraft_trade_platform_test'
    & (Join-Path $demoRoot 'stop-demo.ps1')
    ```
+
+## 演示角色与账号
+
+以下账号用于本机演示库 `handcraft_trade_platform_test`。在演示登录页输入表中的邮箱和密码。 [演示登录](http://127.0.0.1:15173/login)
+
+| 角色 | 登录邮箱 | 登录密码 | 演示场景 |
+| --- | --- | --- | --- |
+| 买家 | `craftflow.demo.b01@163.com` | `Demo2026` | 在作品广场挑选可购现货，或查看已完成的现货订单和履约记录 |
+| 买家 | `craftflow.demo.b05@163.com` | `Demo2026` | 查看需求报价对比，与 `c02` 展示买家发消息和创作者回复 |
+| 已认证创作者 | `craftflow.demo.c01@163.com` | `Demo2026` | 切换到创作者身份，查看定制订单的制作节点、发货和结算记录 |
+| 已认证创作者 | `craftflow.demo.c02@163.com` | `Demo2026` | 打开创作者工作台，与 `b05` 展示会话、未读和回复 |
+| 待审申请人 | `craftflow.demo.c07@163.com` | `Demo2026` | 在创作者入驻页查看已提交的申请和待审核状态 |
+| 被驳回申请人 | `craftflow.demo.c08@163.com` | `Demo2026` | 在创作者入驻页查看驳回原因和补正入口 |
+| 平台管理员 | `craftflow.demo.admin@163.com` | `Admin2026` | 进入后台看板，查看入驻和作品审核、售后及资金记录 |
+
+买家账号编号从 `b01` 到 `b15`，创作者申请账号编号从 `c01` 到 `c08`，登录邮箱沿用表中的格式。已认证创作者登录后可在界面切换身份。演示双方沟通时，可用普通窗口登录买家，用 InPrivate 窗口登录创作者。
+
+### 按场景演示
+
+1. **现货购买。** 用 `b01` 打开作品广场，搜索「雕纹戒指」。确认作品仍可购买后再下单。要展示已有订单的成交和物流记录，可以直接查看已完成的现货订单。 [现场保留现货 #28](http://127.0.0.1:15173/works/28) · [现货验收订单 #49](http://127.0.0.1:15173/orders/49)
+2. **报价对比和双向会话。** 用 `b05` 查看已有需求的报价，在另一个窗口用 `c02` 打开同一会话。由买家发送一条消息，再切到创作者查看未读并回复。报价会按业务规则到期，演示现场定标前请先查看报价状态。 [报价对比 #32](http://127.0.0.1:15173/requests/32/quotes) · [会话 #37](http://127.0.0.1:15173/messages/conversations/37)
+3. **定制履约。** 用 `b01` 或 `c01` 打开已有定制订单，依次查看支付记录、五个制作节点、物流和收货记录。切到 `c01` 的创作者身份后，可展示收入与结算。 [定制验收订单 #50](http://127.0.0.1:15173/orders/50) · [定制成品案例 #19](http://127.0.0.1:15173/works/19) · [创作者收入](http://127.0.0.1:15173/creator/income)
+4. **入驻和后台。** 用 `c07` 查看待审状态，用 `c08` 查看驳回原因。再用管理员账号展示申请队列和审核详情，也可以从售后记录查看已经留存的订单证据。 [后台看板](http://127.0.0.1:15173/admin/dashboard) · [入驻审核](http://127.0.0.1:15173/admin/creator-applications) · [售后查证 #8](http://127.0.0.1:15173/admin/refunds/8)
+
+本机演示目录的 `DEMO.md` 还记录了原始演示数据和验收步骤。可在 PowerShell 中运行下面的命令打开。
+
+```powershell
+$demoRoot = Join-Path $env:LOCALAPPDATA 'CraftFlowDemo\handcraft_trade_platform_test'
+notepad.exe (Join-Path $demoRoot 'DEMO.md')
+```
 
 ## 更新演示代码
 
@@ -53,5 +83,6 @@
 
 - `$env:LOCALAPPDATA\CraftFlowDemo\handcraft_trade_platform_test\app.private.properties` 保存演示专用连接配置和密钥，作为本机文件管理。演示收款资料继续使用建库时的加密密钥。
 - 同目录下的 `objects` 保存实际图片内容和元数据。MySQL 保存作品、订单及图片的对象键。备份演示环境时，将数据库、`objects` 和私有配置一起保留。
+- 如果 Windows PowerShell 5.1 报 `UnexpectedToken` 且中文显示乱码，检查 `start-demo.ps1` 和 `stop-demo.ps1` 是否以 UTF-8 BOM 格式保存。正常情况下可直接运行上面的启动和停止命令。
 - 如果脚本报端口被占用，先检查 `15173`、`18080`、`19090`、`19025` 的现有进程。正常运行的演示环境可以直接打开首页，更新构建时先用 `stop-demo.ps1` 停止。
 - 如果作品能列出但图片打不开，先检查 `19090/health`，再核对演示库与 `craftflow-demo-local` 的配置是否成套使用。脚本启动日志在演示目录下的 `logs`。

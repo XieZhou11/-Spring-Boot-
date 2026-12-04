@@ -27,3 +27,5 @@
 Edge 定向回归、Chrome 布局复核、ESLint 和生产构建均通过。 [T-038 测试记录](../../testing/T-038-attachment-and-review-ui.md)
 
 上传界面使用 [ImageAttachments.vue](../../../frontend/src/components/ImageAttachments.vue) 和 [ImageUploadButton.vue](../../../frontend/src/components/ImageUploadButton.vue)，各表单继续从原接口读取签名预览。
+
+2026-12-01 根据浏览器反馈调整作品详情。点赞使用爱心，收藏使用星标，图标旁显示计数。公开评论改为两行输入框和行内添加图片入口，规格说明只在选图校验失败时反馈，评论读取失败或发表结果未知时可重新读取列表。作品评论使用共用附件组件的紧凑布局。 [验收记录](../../testing/T-038-attachment-and-review-ui.md)
